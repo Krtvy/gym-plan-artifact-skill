@@ -1,0 +1,120 @@
+# Gym Plan Artifact
+
+Turn any workout plan into a visual guide you can follow on your phone at the gym.
+
+Give it your plan in whatever form you already have it. A PDF from your trainer, a photo of a
+printout, a screenshot from WhatsApp, a spreadsheet, or text you type out. It reads the plan and
+builds you one page: every exercise gets the cues a trainer would actually say, the mistakes people
+usually make, breathing and tempo, and a looping animation of the movement you can watch from the
+side or from the front.
+
+![Every exercise animation in the library](docs/animation-library.png)
+
+## What you get
+
+![The generated guide](docs/guide-light.png)
+
+Each exercise card carries:
+
+* Three or four short coaching cues, written the way a trainer speaks. Chest up. Back straight.
+  Drive through your heels.
+* The two mistakes beginners actually make on that movement.
+* When to breathe in and out, and how fast to move through each rep.
+* A looping animation, viewable from two camera angles.
+* Sets, reps and rest pulled straight from your plan.
+
+Tap a set number as you finish it and a rest timer starts by itself. Ticks survive a page reload,
+so you can lock your phone between sets. The whole page is one self contained file with no network
+calls, and it renders in light or dark theme.
+
+## Two camera angles
+
+![Side and front views](docs/side-and-front.png)
+
+The figure is posed in three dimensions, so the same exercise renders from either angle. The front
+view is the one that shows whether your knees are tracking out and how wide your elbows are flaring.
+
+For exercises done lying down the front view becomes an overhead view, because a camera placed in
+front of someone on a bench would only see the soles of their feet.
+
+## Install
+
+Clone into your Claude Code skills directory:
+
+```bash
+git clone https://github.com/Krtvy/gym-plan-artifact-skill.git ~/.claude/skills/gym-plan-artifact
+```
+
+That is the whole install. Start a new Claude Code session and the skill is available.
+
+## Use it
+
+Just talk normally. You do not need to name the skill or type a command:
+
+```
+here is my workout plan from the trainer, can you make me a visual guide
+i don't know what half these exercises are, help me understand this program
+turn this into something i can pull up between sets
+```
+
+Attach your plan as a PDF or a photo, or paste it as text. Ask for a guide. Open the resulting link
+on your phone and take it to the gym.
+
+## How the animations work
+
+There is no stock footage and no video anywhere in this project. Every figure is drawn in code.
+
+The rig in `assets/rig.js` is a skeleton with real joint angles. Each exercise is stored as two or
+three key positions, and the animator moves between them. Three decisions do most of the work of
+making it look human rather than mechanical:
+
+1. **Filled shapes, not lines.** Limbs are drawn as tapered filled polygons with discs at the
+   joints, so an arm gets thinner toward the wrist the way a real arm does. Drawing limbs as thick
+   strokes is what makes a figure read as a stick person.
+2. **Asymmetric timing.** Real lifting is not symmetrical. You lower a weight slowly and drive it
+   back up faster. Each exercise sets what fraction of the loop the lowering phase takes.
+3. **Real three dimensional joints.** Every limb carries a sideways angle as well as a forward
+   angle, which is what makes the front camera possible and what lets a bench press show its elbow
+   flare.
+
+`references/animation-guide.md` documents the pose format, the geometry, the sign conventions and
+the trap that catches people (angles must stay numerically continuous, so write 210 rather than
+negative 150 or the limb spins the long way round).
+
+## Adding an exercise
+
+38 movements ship with tuned poses. If a plan names something outside that set, the skill looks it
+up in `assets/exercise-library.json`, which holds 1,324 exercises with target muscles, equipment,
+instruction steps, a mapping to the closest bundled animation, and a flag marking work that has no
+form worth coaching.
+
+To author a genuinely new movement, read `references/animation-guide.md` and add an entry to `ANIMS`
+in `assets/rig.js`. Start from the closest existing family: press, pull, hinge or squat.
+
+To regenerate the exercise library from upstream:
+
+```bash
+python3 assets/build_library.py
+```
+
+## What it deliberately skips
+
+Cardio machine time, stretches and mobility drills get no card. There is nothing to demonstrate for
+walking on a treadmill, and giving it a card implies a technique that does not exist. Those items
+stay visible as a line in the day heading so nothing from your plan silently disappears.
+
+## Credits and licensing
+
+The code, the animation rig and the coaching content in this repository are MIT licensed. See
+`LICENSE`.
+
+`assets/exercise-library.json` is derived from
+[hasaneyldrm/exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset), used under MIT.
+Only the text layer is included. Every media field was stripped at build time, deliberately, because
+the animation GIFs in that dataset are copyright Gym Visual and require a separate paid licence.
+The same applies to the BodyIQ and FitnessDB datasets and their mirrors. See `NOTICE.md` for the
+full picture, and `assets/exercise-library.LICENSE.txt` for the upstream licence text.
+
+If you use the exercise data downstream, credit the upstream dataset. If you want the animations
+those datasets ship with, buy a licence from Gym Visual. The figures in this project exist precisely
+so you do not have to.
