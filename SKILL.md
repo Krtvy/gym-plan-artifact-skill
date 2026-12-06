@@ -1,6 +1,6 @@
 ---
 name: gym-plan-artifact
-description: Turn a workout or gym plan into a phone friendly interactive guide, with one card per exercise carrying trainer style form cues, sets, reps, rest, common mistakes, breathing and tempo, plus a looping animation of the movement in side and front views, tappable set ticks and an automatic rest timer. Use this whenever someone shares a training plan in any form (a PDF from a trainer, a photo of a printout or gym whiteboard, a WhatsApp screenshot, a spreadsheet, notes app text, or a routine pasted into chat) and wants to know how to actually perform the exercises, wants a visual guide, exercise demos, form instructions, or something they can pull up between sets at the gym, even when they never say the words artifact or animation. It also fits physio and rehab exercise sheets. Do not use it to write a brand new training program from scratch, for nutrition or calorie questions, to build a workout logging spreadsheet, or to answer a single quick question comparing two exercises.
+description: Turn a workout or gym plan into a phone friendly interactive guide, with one card per exercise carrying trainer style form cues, sets, reps, rest, common mistakes, breathing and tempo, plus a looping animation of the movement in side, front and diagonal views with the worked muscles coloured on the body, tappable set ticks and an automatic rest timer. Use this whenever someone shares a training plan in any form (a PDF from a trainer, a photo of a printout or gym whiteboard, a WhatsApp screenshot, a spreadsheet, notes app text, or a routine pasted into chat) and wants to know how to actually perform the exercises, wants a visual guide, exercise demos, form instructions, or something they can pull up between sets at the gym, even when they never say the words artifact or animation. It also fits physio and rehab exercise sheets. Do not use it to write a brand new training program from scratch, for nutrition or calorie questions, to build a workout logging spreadsheet, or to answer a single quick question comparing two exercises.
 ---
 
 # Gym Plan → Animated Workout Guide
@@ -13,11 +13,14 @@ with coaching content and a looping vector animation.
 
 The hard part is the animations. Do NOT hand-author ad-hoc SVG per exercise — that
 is slow and produces janky stick figures. This skill bundles a 3D forward-kinematics
-rig (`assets/rig.js`): an anatomically proportioned human drawn as a **filled
-silhouette** (tapered limbs, waist-to-shoulder torso taper, hands and feet — never
-stroked lines), plus drawn equipment (bench, bar, cables, machines) and an animator
-that moves between named pose keyframes. It renders from two cameras —
-**side** and **front**. The v4 motion layer makes it move like a person: a
+rig (`assets/rig.js`): an anatomically proportioned human with a **shaded,
+muscular body** (curved limb profiles with real bulges, waist and hips, neck,
+hands, shoes; each part lit like a 3D form and outlined where parts overlap),
+the **muscles the exercise works painted on it** (main muscles strong, helpers
+lighter, from the `MUSCLES` table), plus drawn equipment and an animator that
+moves between named pose keyframes. It renders from three cameras: **side**,
+**front** and **diagonal** (3D, from the head end for lying lifts), each auto
+zoomed to the movement. The v4 motion layer makes it move like a person: a
 smooth path through the keys, a real rep rhythm (pause, steady lowering, quicker
 drive), torso, head and arms trailing the hips on springs, breathing timed to the
 lift, and planted feet. An optional coaching overlay shows the live angle of the
@@ -99,14 +102,37 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
 5. **Build the page.** Structure:
    - Header: plan name, one-line schedule summary (which week runs what).
    - Sticky tab bar: one tab per training day.
-   - Per exercise, a card: animation stage (SVG, the rig) with a Side/Front
-     camera toggle, exercise number + name, chips for sets × reps / rest /
-     target muscles, "Coach says" numbered cues, "Watch out" mistakes,
+   - Per exercise, a card: animation stage (SVG, the rig) with a
+     Side/Front/Diagonal camera toggle and a muscle legend under it
+     (`muscleLegend(def)` gives `{ main, help }` name lists; show a red swatch
+     "Main: ..." and a light orange one "Helpers: ..."), exercise number +
+     name, chips for sets × reps / rest / target muscles, "Coach says" numbered cues, "Watch out" mistakes,
      breathing + tempo row.
    - Respect `prefers-reduced-motion`: show a mid-rep still instead of looping.
    - Pause off-screen animations with IntersectionObserver (rig returns
      start/stop/still handles). Switching camera means: stop the old animator,
-     empty the `<svg>`, then `makeAnimator(svg, def, view, { overlay: true })` again.
+     empty the `<svg>`, then `makeAnimator(svg, def, view, { overlay: true })` again
+     (`view` is `'side'`, `'front'` or `'diag'`).
+   - The rig draws with CSS classes, so `head.html` must carry this block
+     (adapt `--stage-bg`, `--fig`, `--figfar`, `--iron`, `--prop`, `--line`,
+     `--accent` to the page palette):
+
+     ```css
+     :root { --body:#b9c0c6; --bodyfar:#dde1e4; --mus-main:#e0452b; --mus-help:#f5a26f; }
+     @media (prefers-color-scheme: dark) { :root { --body:#9aa3ab; --bodyfar:#4f585f; --mus-main:#ff5a3c; --mus-help:#f0a070; } }
+     .gap { fill:none; stroke:var(--stage-bg); stroke-width:1.6; stroke-linejoin:round; }   /* = stage background */
+     .skin { stroke:none; } .nose { fill:var(--body); }
+     .sh-lit { stop-color:color-mix(in srgb, var(--body) 62%, white); } .sh-mid { stop-color:var(--body); }
+     .sh-dark { stop-color:color-mix(in srgb, var(--body) 70%, black); }
+     .sh-lit.far { stop-color:color-mix(in srgb, var(--bodyfar) 70%, white); } .sh-mid.far { stop-color:var(--bodyfar); }
+     .sh-dark.far { stop-color:color-mix(in srgb, var(--bodyfar) 82%, black); }
+     .mus { opacity:.92; } .mus.main { fill:var(--mus-main); } .mus.help { fill:var(--mus-help); } .musg.far { opacity:.55; }
+     .iron { fill:var(--iron); } .iron.faint { fill:var(--figfar); } .barline { stroke:var(--fig); } .cable { stroke:var(--figfar); }
+     .prop { fill:var(--prop); stroke:var(--prop); } .prop-top { fill:color-mix(in srgb, var(--prop) 70%, white); stroke:none; }
+     .floor { stroke:var(--line); } .floorp { fill:var(--line); opacity:.45; }
+     .ovl-txt { font:700 8px system-ui,sans-serif; fill:var(--accent); text-transform:uppercase; }
+     .ovl-arc { fill:none; stroke:var(--accent); stroke-width:1.1; } .ovl-arrow { fill:var(--accent); }
+     ```
 
    Assemble by concatenation so the rig is never retyped (SKILL_DIR is this
    skill's directory):
@@ -121,10 +147,10 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
 
 6. **Verify before publishing.** Extract the script and run `node --check` on
    it. If a browser preview is available, open the page and sweep every pose of
-   every `ANIMS` entry through `fk3` in both cameras from the console, flagging
+   every `ANIMS` entry through `fk3` in all three cameras from the console, flagging
    joints below the floor, off-canvas, or a bounding box so narrow the figure
    has collapsed (the guide has the exact check). Then screenshot at least one
-   card per tab in both views: confirm the figure looks human and the loop is
+   card per tab in all three views: confirm the figure looks human and the loop is
    smooth. Fix pose values, not the renderer, when a movement looks wrong.
 
 7. **Publish with the Artifact tool** (favicon 🏋️, keep it stable across

@@ -1,34 +1,49 @@
-# Animation guide — authoring and fixing poses (rig v3)
+# Animation guide: authoring and fixing poses (rig v5)
 
 Read this when an exercise is missing from `ANIMS` in `assets/rig.js`, or a
 movement looks wrong in the preview.
 
 ## How the body is drawn
 
-The figure is a **filled silhouette, never stroked lines** — that single choice
-is the difference between "stick figure" and "fitness app". Each bone is a
-trapezoid between two joint half-widths, with a disc at every joint so knees and
-elbows stay round while the limb tapers toward wrist and ankle; overlapping
-pieces share one fill, so the union reads as a continuous body. The torso is
-sampled at hip / waist / chest / shoulder so it narrows at the waist and flares
-at the chest instead of being a uniform bar — and because the side camera sees
-body *depth* while the front camera sees shoulder *span*, `TORSO_W` carries a
-different width set per camera.
+The figure (`makeFigure`, v5) is built from **filled, shaded shapes, never
+stroked lines**:
 
-Radii live in `R` (shoulder 5.4 → wrist 3.3, hip 7.6 → ankle 3.9). If a figure
-ever looks stick-like again, the cause is almost always a regression to stroked
-polylines or shrunken radii — not the poses.
+- **Profiles, not trapezoids.** `PROF` gives each limb half-widths at stations
+  along the bone, separately for the front (`ant`) and back (`post`) side, so a
+  calf bulges behind the shin and a quad in front of the thigh. `TORSO` does the
+  same for the trunk (depth front and back for the side camera, `wide` for the
+  front cameras: hips, waist, lat flare, shoulders). Outlines are smooth
+  Catmull-Rom curves with round joint caps.
+- **Shading.** Every part has its own linear gradient (lit edge, mid, shadow),
+  re-aimed each frame across the part toward a fixed light from the upper left.
+- **Separation.** A thin outline in the stage colour (`.gap`) sits under each
+  part, so overlapping limbs read as separate forms instead of one blob.
+- **Depth order.** The side camera draws far limbs, torso, near limbs. The
+  front, overhead and diagonal cameras sort the five groups (two arms, two
+  legs, torso) by distance to the camera every frame.
+- **Muscles.** `MUSCLES[id] = [[main...], [help...]]` per `ANIMS` key (after
+  ExRx target and synergist lists). `REGIONS` places each muscle on a body
+  part and side (chest on the front of the torso, lats on its flanks, quads on
+  the front of the thigh...). Patches draw as `.mus.main` / `.mus.help`.
+  `muscleLegend(def)` returns the names for the legend. Add a `MUSCLES` row for
+  every new exercise.
+- **Framing.** `frameFor` fits the viewBox to the movement (all key poses plus
+  equipment), capped at about 1.7× zoom, floor kept near the bottom edge.
+
+If a figure ever looks stick-like again, the cause is a regression in the
+renderer (stroked lines, shrunken profiles), not the poses.
 
 ## The model
 
 Joints live in 3D: x forward, y down, z toward the near side. Cameras project
-them; `makeAnimator(svg, animDef, 'side' | 'front')` picks one.
+them; `makeAnimator(svg, animDef, 'side' | 'front' | 'diag')` picks one.
 
 | Camera | Projection | Notes |
 |---|---|---|
 | `side` | x, y | Floor y = 141, standing hip y = 90 |
 | `front` | z→x, y | Viewer stands where the lifter faces; centerline z = 0 maps to canvas x = 100 |
 | `over` | x, z | Chosen automatically as the *front* camera for entries flagged `lying` |
+| `diagf` / `diagb` | 3D | The side camera swung 40° and raised 18° (`DIAG`). The `'diag'` view uses `diagb` (from the head end, the spotter's view) for `lying` entries, `diagf` (the lifter's front corner) otherwise |
 
 **Why `over` exists:** a lifter on their back faces the ceiling. A literal front
 camera would stare at the soles of their feet and collapse the body to a blob,
@@ -57,6 +72,7 @@ scaling z; that makes forward-reaching limbs splay sideways. Widen the pose.
 | `naA, faA` | near/far arm **azimuth**: 0 = sagittal plane, positive rotates toward +z. Far limbs mirror with the opposite sign |
 | `nl1, nl2, nlA` / `fl1, fl2, flA` | legs, same scheme |
 | `nf, ff` | foot angle (default 90 = flat forward) |
+| `gz` | optional grip half-width: swings both arms sideways about the shoulders (lengths kept) so the hands sit at z = ±gz. Use it for anything gripping one bar or handle while the arms swing (rdl 17 = just outside the thighs, kbswing 2 = hands together), with arm azimuth 0 and signed elevation, so the grip never slides mid-rep |
 
 **Azimuth sign trap:** the lateral component is `sin(elevation)·sin(azimuth)`,
 so with a NEGATIVE elevation you need a NEGATIVE azimuth to send the near limb
@@ -97,15 +113,20 @@ pressing wants flare that *changes* between keyframes (bench ∓75 at the chest 
 
 Static props, drawn behind the figure, each with a per-camera form:
 `bench {x,w,y}`, `seat {x,y,back}`, `tread`, `pullbar {y}`, `mat {x,w}`,
-`frame {x}`. Moving equipment tracks joints in front: `db`, `db1`, `bar`
+`frame {x}`, `dipbar {y}`. In the diagonal camera they are 3D boxes and bars
+(`propShapes`); bars nearer the camera than the lifter (the near dip bar) are
+lifted above the body. Moving equipment tracks joints: `db`, `db1`, `bar`
 (hand-to-hand; `at:'sh'` puts it across the shoulders), `cable {a:[x,y]}`,
-`sled`, `pad`.
+`sled`, `pad`. The side camera shows a bar **end-on: one plate** with the bar
+end as its hub, because the near plate hides the far one. In the diagonal
+camera plates are ellipses and each weight is drawn inside the arm group of the
+hand that holds it, so it layers like that hand.
 
 ## App-code sketch
 
 - `DAYS`: `[{ id, tab, title, sub, items: [[exKey, sets, rest], ...] }, ...]`
-- Per card: one `<svg viewBox="0 0 200 152">` in a `.stage` with a Side/Front
-  segmented toggle. On toggle: stop the old animator, empty the svg,
+- Per card: one `<svg viewBox="0 0 200 152">` in a `.stage` with a
+  Side/Front/Diagonal segmented toggle and the muscle legend below it. On toggle: stop the old animator, empty the svg,
   `makeAnimator(svg, def, view, { overlay: true })`, `still()`, then `start()`
   unless `prefers-reduced-motion`. IntersectionObserver stops off-screen
   animators.
@@ -113,10 +134,12 @@ Static props, drawn behind the figure, each with a per-camera form:
   picked, or set `focus: 'knee' | 'elbow' | 'hip' | 'shoulder'` on the entry),
   an arc on that joint in side view, and an arrow for the bar or hips that fades
   in pauses. Style hooks `.ovl-txt`, `.ovl-arc` (stroke, no fill), `.ovl-arrow`.
-- Style hooks: `.fig.near`, `.fig.far`, `.fig.head` (all **filled**, set
-  `.fig { stroke: none }`), plus `.iron` (+`.faint`), `.barline`, `.cable`,
-  `.prop`, `.floor` for equipment. Side view fills far limbs in a muted tint
-  for depth; the symmetric cameras use one fill for both sides.
+- Style hooks (the full CSS block is in SKILL.md step 5): body `--body`,
+  `--bodyfar`, shading stops `.sh-lit/.sh-mid/.sh-dark` (+`.far`), `.gap`
+  (stroke = stage background), muscles `.mus.main`, `.mus.help`, `.musg.far`;
+  equipment `.iron` (+`.faint`), `.barline`, `.cable`, `.prop`, `.prop-top`,
+  `.floor`, `.floorp`. Side and diagonal views tint far limbs (`--bodyfar`);
+  front and overhead use one tone for both sides.
 
 ## Motion layer (v4)
 
@@ -124,13 +147,16 @@ Static props, drawn behind the figure, each with a per-camera form:
 by it. Tuning lives in `MOTION` at the top of that section: spring speed and
 damping per joint group, the pause lengths, the cruise ramp of the slow pass,
 breathing depth. Feet are planted automatically when every key pose agrees on
-the ankle; `plant: true` forces it, but only where nudging the hips keeps the
-body balanced over the feet (fine for squats, wrong for rdl and kbswing, whose
-key poses skate the feet and need re-solving instead).
+the ankle; `plant: true` forces it. Only force it on poses whose ankles already
+agree: if the key poses skate the feet, re-solve them instead of planting.
 
-When a pose needs fixing, solve it rather than eyeballing it:
-`references/tools/solve-poses-step1.js` and `step2.js` show the pattern (fixed
-grip or planted feet as constraints, measured joint angles as targets).
+When a pose needs fixing, solve it rather than eyeballing it. The tools in
+`references/tools/` show the pattern (constraints plus measured targets, grid
+search, print `P({...})` lines to paste):
+`solve-poses-step1.js` / `step2.js` (walk, bench), `solve-rdl.js` (ankles
+fixed, soft knees, vertical shins, bar over mid-foot and touching the legs) and
+`solve-kbswing.js` (same, plus whole-body centre of mass over mid-foot).
+Run each as `node references/tools/<tool>.js .`.
 
 ## Verifying
 
@@ -144,7 +170,7 @@ whole library before you ever look at a card:
 
 ```js
 for (const [k, a] of Object.entries(ANIMS))
-  for (const mode of [a.lying ? 'over' : 'front', 'side']) {
+  for (const mode of [a.lying ? 'over' : 'front', 'side', 'diagf', 'diagb']) {
     const proj = projFor(mode);
     // bounding box of every joint of every pose; flag y > 146, x outside
     // 6..194, or width/height under ~24 (a collapsed or flat figure)
@@ -153,4 +179,6 @@ for (const [k, a] of Object.entries(ANIMS))
 
 Standing exercises legitimately flag as narrow in the **side** camera (a curl
 seen from the side *is* a thin figure) — only treat narrowness as a bug in the
-front/over cameras. Tune pose numbers, not the renderer.
+front/over cameras. A faster whole-renderer check: build each entry with
+`makeAnimator(svg, a, view)` for all three views, call `still()`, and flag any
+attribute containing `NaN`. Tune pose numbers, not the renderer.

@@ -1,5 +1,6 @@
-/* gym-plan-artifact animation rig v4 — 3D-jointed vector human with side and
-   front camera views.
+/* gym-plan-artifact animation rig v5 — 3D-jointed human with side, front and
+   diagonal camera views, a shaded muscular body, and the muscles each
+   exercise works painted on it.
    Conventions (degrees): limb elevation angles are ABSOLUTE — 0 = straight
    down, 90 = forward (+x), 180 = up, negative = backward. Each limb also has
    an azimuth (naA/faA/nlA/flA): 0 = moving in the sagittal plane, positive
@@ -16,7 +17,11 @@
    - 'over'  — x,z. Used automatically as the "front" camera for exercises
                flagged `lying`, because a lifter on their back faces the
                ceiling: a literal front camera would look at the soles of
-               their feet and collapse the body to a blob. */
+               their feet and collapse the body to a blob.
+   - 'diagf' / 'diagb' — the side camera swung 40° and raised 18° (see
+               DIAG). The "diag" view picks 'diagb' (from the head end, the
+               spotter's view) for lying lifts, 'diagf' (the lifter's front
+               corner) for the rest. */
 const RAD = d => d * Math.PI / 180;
 const LEN = { torso: 33, neck: 4, head: 8, uarm: 20, farm: 18, thigh: 26, shin: 23, foot: 9 };
 const FLOOR = 141;
@@ -41,16 +46,51 @@ function fk3(p) {
   const hipN = [p.x, p.y, 8.5], hipF = [p.x, p.y, -8.5];
   const ne = at3(shN, p.na1, p.naA, LEN.uarm), nh = at3(ne, p.na2, p.naA, LEN.farm);
   const fe = at3(shF, p.fa1, p.faA, LEN.uarm), fh = at3(fe, p.fa2, p.faA, LEN.farm);
+  /* `gz` (optional): grip half-width on a bar or handle. Swings each arm
+     out of its sagittal plane (a true rotation about the shoulder, in the
+     plane of the arm and the z axis, so lengths hold) until the hand sits at
+     z = ±gz. Keeps hands still on the bar while the arms swing forward and
+     back; write such arms with azimuth 0 and signed elevation. */
+  if (p.gz != null) for (const [s, e, h, sg] of [[shN, ne, nh, 1], [shF, fe, fh, -1]]) {
+    const v = [h[0] - s[0], h[1] - s[1], 0], L = Math.hypot(v[0], v[1]);
+    if (L < 4) continue;
+    const u = [v[0] / L, v[1] / L];
+    const sn = Math.max(-0.6, Math.min(0.6, (sg * p.gz - s[2]) / L)), cs = Math.sqrt(1 - sn * sn);
+    for (const q of [e, h]) { const d = [q[0] - s[0], q[1] - s[1], q[2] - s[2]];
+      const a = d[0] * u[0] + d[1] * u[1], b = d[2], c = [d[0] - u[0] * a, d[1] - u[1] * a];
+      const a2 = a * cs - b * sn, b2 = a * sn + b * cs;
+      q[0] = s[0] + u[0] * a2 + c[0]; q[1] = s[1] + u[1] * a2 + c[1]; q[2] = s[2] + b2; }
+  }
   const nk = at3(hipN, p.nl1, p.nlA, LEN.thigh), na = at3(nk, p.nl2, p.nlA, LEN.shin);
   const fkn = at3(hipF, p.fl1, p.flA, LEN.thigh), fan = at3(fkn, p.fl2, p.flA, LEN.shin);
   return { hipM, shM, hd, shN, shF, hipN, hipF, ne, nh, fe, fh, nk, na, fkn, fan,
            nf: at3(na, p.nf, p.nlA, LEN.foot), ff: at3(fan, p.ff, p.flA, LEN.foot) };
 }
 
+/* Diagonal camera: the side camera swung DIAG.yaw degrees around the body
+   and raised DIAG.pitch degrees, looking slightly down. 'diagf' swings
+   toward +x (the lifter's front), 'diagb' toward −x (the head end of a
+   lifter lying head-left, the spotter's view). */
+const DIAG = { yaw: 40, pitch: 18 };
+function diagCam(sgn) {
+  const cy = Math.cos(RAD(DIAG.yaw)), sy = Math.sin(RAD(DIAG.yaw));
+  const cp = Math.cos(RAD(DIAG.pitch)), sp = Math.sin(RAD(DIAG.pitch));
+  const toward = pt => (pt[0] - 100) * sgn * sy + pt[2] * cy;
+  return { proj: pt => [100 + (pt[0] - 100) * cy - sgn * pt[2] * sy, FLOOR + (pt[1] - FLOOR) * cp + toward(pt) * sp],
+           depth: pt => toward(pt) * cp + (FLOOR - pt[1]) * sp };
+}
+const isDiag = mode => mode === 'diagf' || mode === 'diagb';
 const projFor = mode =>
   mode === 'front' ? pt => [100 + pt[2], pt[1]]
   : mode === 'over' ? pt => [pt[0], 76 - pt[2]]
+  : isDiag(mode) ? diagCam(mode === 'diagf' ? 1 : -1).proj
   : pt => [pt[0], pt[1]];
+/* How near a point is to the camera (bigger = nearer), for drawing order. */
+const depthFor = mode =>
+  mode === 'front' ? pt => pt[0]
+  : mode === 'over' ? pt => -pt[1]
+  : isDiag(mode) ? diagCam(mode === 'diagf' ? 1 : -1).depth
+  : pt => pt[2];
 
 const NS = 'http://www.w3.org/2000/svg';
 function svgEl(parent, tag, attrs) {
@@ -59,83 +99,62 @@ function svgEl(parent, tag, attrs) {
   parent.appendChild(e); return e;
 }
 
-/* ---- Silhouette drawing ----------------------------------------------------
-   Limbs are FILLED tapered shapes, not stroked lines: each segment is a
-   trapezoid between two joint radii, with a disc at every joint so knees and
-   elbows stay round while the limb narrows toward the wrist/ankle. Same fill
-   on overlapping pieces means the union reads as one smooth body. Radii below
-   are half-widths in canvas units — thigh 7.6 at the hip down to 4.0 at the
-   ankle is roughly human at this scale. */
-const R = { sh: 5.4, elbow: 4.2, wrist: 3.3, hand: 3.6,
-            hip: 7.6, knee: 5.7, ankle: 3.9, toe: 2.4, neck: 4.2, head: 7.6 };
-/* Torso half-widths at hip / waist / chest / shoulder. The side camera sees
-   body DEPTH (fairly even); the symmetric cameras see shoulder-to-hip SPAN,
-   so the taper is far more pronounced. */
-const TORSO_W = { side: [8.2, 7.4, 9.6, 8.8], flat: [9.2, 8.4, 12.2, 13.2] };
-const TORSO_AT = [0, 0.36, 0.74, 1];
-
-function makeFigure(svg, mode) {
-  const proj = projFor(mode);
-  const flat = mode !== 'side';
-  const poly = cls => svgEl(svg, 'polygon', { class: cls });
-  const disc = (cls, r) => svgEl(svg, 'circle', { class: cls, r });
-  const put = (e, p) => { e.setAttribute('cx', p[0].toFixed(1)); e.setAttribute('cy', p[1].toFixed(1)); };
-  const setPts = (e, arr) =>
-    e.setAttribute('points', arr.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' '));
-  /* Trapezoid between two projected joints, half-width ra → rb. */
-  function taper(e, a, b, ra, rb) {
-    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
-    const nx = -dy / L * 1, ny = dx / L * 1;
-    setPts(e, [[a[0] + nx * ra, a[1] + ny * ra], [b[0] + nx * rb, b[1] + ny * rb],
-               [b[0] - nx * rb, b[1] - ny * rb], [a[0] - nx * ra, a[1] - ny * ra]]);
+/* Equipment as 3D boxes and bars, for the diagonal camera. Sizes match the
+   flat drawings below (side gives x and y, front gives z). `fit: false`
+   keeps tall uprights out of the auto-zoom. */
+function propShapes(p) {
+  const B = (x0, x1, y0, y1, z0, z1) => ({ box: [x0, x1, y0, y1, z0, z1] });
+  const L = (a, b, w, fit = true) => ({ line: [a, b, w], fit });
+  switch (p.t) {
+    case 'bench': return [...[p.x + 9, p.x + p.w - 9].flatMap(x => [-11, 11].map(z => L([x, p.y + 6, z], [x, FLOOR, z], 3.5))),
+      B(p.x, p.x + p.w, p.y, p.y + 7, -16, 16)];
+    case 'seat': { const s = [L([p.x, p.y + 5, 0], [p.x, FLOOR, 0], 5), B(p.x - 16, p.x + 16, p.y, p.y + 6, -14, 14)];
+      if (p.back != null) { const a = [p.x - 13, p.y + 2], e = at3([a[0], a[1], 0], 180 - p.back, 0, 40);
+        s.push({ quad: [[a[0], a[1], -15], [a[0], a[1], 15], [e[0], e[1], 15], [e[0], e[1], -15]] }); }
+      return s; }
+    case 'tread': return [B(48, 132, FLOOR + 0.5, FLOOR + 6, -30, 30), L([130, FLOOR, -26], [136, 114, -26], 3),
+      L([130, FLOOR, 26], [136, 114, 26], 3), B(130, 143, 111, 116, -30, 30)];
+    case 'pullbar': return [L([90, -30, -34], [90, p.y, -34], 3, false), L([90, -30, 34], [90, p.y, 34], 3, false),
+      L([90, p.y, -40], [90, p.y, 40], 3.5)];
+    case 'mat': return [B(p.x, p.x + p.w, FLOOR - 2.5, FLOOR + 1, -18, 18)];
+    case 'frame': return [L([p.x, 58, -30], [p.x, FLOOR, -30], 4), L([p.x, 58, 30], [p.x, FLOOR, 30], 4),
+      L([p.x, 58, -30], [p.x, 58, 30], 4)];
+    case 'dipbar': return [-16, 16].flatMap(z => [L([70, p.y, z], [70, FLOOR, z], 3.5), L([120, p.y, z], [120, FLOOR, z], 3.5),
+      L([62, p.y, z], [128, p.y, z], 3.5)]);
   }
-  /* A two-bone chain (arm or leg) plus its end shape (hand or foot). */
-  function chain(cls, r0, r1, r2, endR) {
-    const s1 = poly(cls), s2 = poly(cls), e1 = poly(cls);
-    const j0 = disc(cls, r0), j1 = disc(cls, r1), j2 = disc(cls, r2), j3 = disc(cls, endR);
-    return (A, B, C, D) => {
-      taper(s1, A, B, r0, r1); taper(s2, B, C, r1, r2); taper(e1, C, D, r2 * 0.9, endR);
-      put(j0, A); put(j1, B); put(j2, C); put(j3, D);
-    };
-  }
-  const parts = {};
-  const near = 'fig near', far = flat ? 'fig near' : 'fig far';
-  /* Draw order = depth order: far side, then body, then near side. */
-  parts.fLeg = chain(far, R.hip, R.knee, R.ankle, R.toe);
-  parts.fArm = chain(far, R.sh, R.elbow, R.wrist, R.hand);
-  parts.torso = poly(near);
-  parts.neck = poly(near);
-  parts.head = disc('fig head', R.head);
-  parts.nLeg = chain(near, R.hip, R.knee, R.ankle, R.toe);
-  parts.nArm = chain(near, R.sh, R.elbow, R.wrist, R.hand);
-  const W = TORSO_W[flat ? 'flat' : 'side'];
-
-  return function setPose(p) {
-    const j = fk3(p);
-    const P2 = q => proj(q);
-    const hip = P2(j.hipM), sh = P2(j.shM), hd = P2(j.hd);
-    /* Torso: sample up the hip→shoulder axis, offsetting by the half-width at
-       each station, so the silhouette narrows at the waist and flares at the
-       chest instead of being a uniform bar. */
-    const dx = sh[0] - hip[0], dy = sh[1] - hip[1], L = Math.hypot(dx, dy) || 1;
-    const nx = -dy / L, ny = dx / L, L2 = [], R2 = [];
-    for (let i = 0; i < TORSO_AT.length; i++) {
-      const t = TORSO_AT[i], cx = hip[0] + dx * t, cy = hip[1] + dy * t, w = W[i];
-      L2.push([cx + nx * w, cy + ny * w]); R2.push([cx - nx * w, cy - ny * w]);
-    }
-    setPts(parts.torso, L2.concat(R2.reverse()));
-    taper(parts.neck, sh, hd, R.neck, R.neck * 0.8);
-    put(parts.head, hd);
-    parts.fLeg(P2(j.hipF), P2(j.fkn), P2(j.fan), P2(j.ff));
-    parts.fArm(P2(j.shF), P2(j.fe), P2(j.fh), P2(j.fh));
-    parts.nLeg(P2(j.hipN), P2(j.nk), P2(j.na), P2(j.nf));
-    parts.nArm(P2(j.shN), P2(j.ne), P2(j.nh), P2(j.nh));
-    return j;
-  };
+  return [];
 }
-
-/* Static scenery, drawn before the figure so it sits behind. */
-function drawProps(svg, props, mode) {
+const boxCorners = b => [0, 1].flatMap(i => [2, 3].flatMap(k => [4, 5].map(m => [b[i], b[k], b[m]])));
+function hull2(pts) {                       // convex hull, monotone chain
+  pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const p of pts) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of pts.reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+/* Returns the elements that sit nearer the camera than the lifter, so the
+   animator can lift them above the body (the near dip bar, for example). */
+function drawProps3(svg, props, mode, bodyDepth, cx = 100) {
+  const proj = projFor(mode), depth = depthFor(mode), front = [];
+  const pts = a => a.map(q => proj(q).map(v => v.toFixed(1)).join(',')).join(' ');
+  const fl = Array.from({ length: 36 }, (_, i) => { const a = i / 36 * 2 * Math.PI;
+    return [cx + Math.cos(a) * 62, FLOOR, Math.sin(a) * 50]; });
+  svgEl(svg, 'polygon', { class: 'floorp', points: pts(fl) });
+  for (const p of props) for (const sh of propShapes(p)) {
+    if (sh.box) { const c = boxCorners(sh.box), b = sh.box;
+      svgEl(svg, 'polygon', { class: 'prop', points: hull2(c.map(proj)).map(q => q.map(v => v.toFixed(1)).join(',')).join(' ') });
+      svgEl(svg, 'polygon', { class: 'prop prop-top', points: pts([[b[0], b[2], b[4]], [b[1], b[2], b[4]], [b[1], b[2], b[5]], [b[0], b[2], b[5]]]) }); }
+    else if (sh.quad) svgEl(svg, 'polygon', { class: 'prop', points: pts(sh.quad) });
+    else { const [a, b, w] = sh.line, A = proj(a), Bp = proj(b);
+      const e = svgEl(svg, 'line', { class: 'prop', x1: A[0].toFixed(1), y1: A[1].toFixed(1), x2: Bp[0].toFixed(1), y2: Bp[1].toFixed(1),
+        'stroke-width': w, 'stroke-linecap': 'round' });
+      if ((depth(a) + depth(b)) / 2 > bodyDepth + 8) front.push(e); }
+  }
+  return front;
+}
+function drawProps(svg, props, mode, bodyDepth, cx) {
+  if (isDiag(mode)) return drawProps3(svg, props, mode, bodyDepth, cx);
   const ln = (x1, y1, x2, y2, w) =>
     svgEl(svg, 'line', { class: 'prop', x1, y1, x2, y2, 'stroke-width': w, 'stroke-linecap': 'round' });
   const rect = (x, y, w, h, rx) => svgEl(svg, 'rect', { class: 'prop', x, y, width: w, height: h, rx });
@@ -186,8 +205,57 @@ function drawProps(svg, props, mode) {
 }
 
 /* Moving equipment, drawn after the figure so it reads on top. */
-function makeWeight(svg, w, mode) {
+/* Weights in the diagonal camera are real 3D objects: the bar runs between
+   the hands (or across the shoulders), plates are seen at an angle
+   (ellipses). Each piece is drawn inside the arm group of the hand that
+   holds it, so it is layered exactly like that hand. `back` is a group
+   under the figure, for the middle of a bar resting behind the neck. */
+function makeWeight3(svg, w, mode, back, arms) {
+  const proj = projFor(mode), depth = depthFor(mode), cy = Math.cos(RAD(DIAG.yaw));
+  const f1 = v => v.toFixed(1);
+  const near = arms ? arms.nArm : svg, far = arms ? arms.fArm : svg;
+  const ell = (cls, r, g = svg) => svgEl(g, 'ellipse', { class: cls, rx: f1(r * cy), ry: r });
+  const lin = (cls, wd, g = svg) => svgEl(g, 'line', { class: cls, 'stroke-width': wd, 'stroke-linecap': 'round' });
+  const putE = (e, p3) => { const p = proj(p3); e.setAttribute('cx', f1(p[0])); e.setAttribute('cy', f1(p[1])); };
+  const seg = (e, a, b) => { const A = proj(a), B = proj(b);
+    e.setAttribute('x1', f1(A[0])); e.setAttribute('y1', f1(A[1])); e.setAttribute('x2', f1(B[0])); e.setAttribute('y2', f1(B[1])); };
+  const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  if (w.t === 'db' || w.t === 'db1' || w.t === 'pad') {
+    const items = w.t === 'db' ? [['nh', ell('iron', 5.2, near)], ['fh', ell('iron', 5.2, far)]]
+      : [[w.t === 'pad' ? 'na' : 'nh', ell('iron', w.t === 'pad' ? 3.5 : 6)]];
+    return j => { for (const [k, e] of items) putE(e, j[k]); };
+  }
+  if (w.t === 'bar') {
+    const parts = [lin('barline', 3.5, far), lin('barline', 3.5, w.at === 'sh' ? back : svg), lin('barline', 3.5, near)],
+      plates = [ell('iron', 7.2, near), ell('iron', 7.2, far)];
+    return j => {
+      let pN, pF;
+      const anchor = w.at === 'sh' ? j.shM : w.at === 'hip' ? j.hipM : null;
+      if (anchor) { const c = [anchor[0] + (w.dx || 0), anchor[1] + (w.dy || 0), 0]; pN = [c[0], c[1], 26]; pF = [c[0], c[1], -26]; }
+      else { const d = [0, 1, 2].map(i => j.nh[i] - j.fh[i]), m = Math.hypot(...d) || 1, u = d.map(v => v / m);
+        pN = add(j.nh, u, 7); pF = add(j.fh, u, -7); }
+      const q1 = [0, 1, 2].map(i => pF[i] + (pN[i] - pF[i]) / 3), q2 = [0, 1, 2].map(i => pF[i] + (pN[i] - pF[i]) * 2 / 3);
+      const segs = [[pF, q1], [q1, q2], [q2, pN]];
+      segs.forEach(([a, b], i) => seg(parts[i], a, b));
+      [pN, pF].forEach((p, i) => putE(plates[i], p));
+    };
+  }
+  if (w.t === 'cable') {
+    const c = lin('cable', 1.8), h = lin('barline', 3.5);
+    return j => { seg(c, [w.a[0], w.a[1], 0], mid(j.nh, j.fh)); seg(h, j.nh, j.fh); };
+  }
+  if (w.t === 'sled') {
+    const s = svgEl(svg, 'polygon', { class: 'prop' });
+    return j => { const m = mid(j.nf, j.ff), c = [m[0] + 2, m[1] - 1, 0];
+      const P = [[-8, -14, -18], [8, 14, -18], [8, 14, 18], [-8, -14, 18]].map(o => proj([c[0] + o[0], c[1] + o[1], o[2]]));
+      s.setAttribute('points', P.map(q => f1(q[0]) + ',' + f1(q[1])).join(' ')); };
+  }
+  return null;
+}
+function makeWeight(svg, w, mode, back, arms) {
   if (!w) return null;
+  if (isDiag(mode)) return makeWeight3(svg, w, mode, back, arms);
   const proj = projFor(mode), flat = mode !== 'side';
   const circ = (cls, r) => svgEl(svg, 'circle', { class: cls, r });
   const lin = (cls, wd) => svgEl(svg, 'line', { class: cls, 'stroke-width': wd, 'stroke-linecap': 'round' });
@@ -201,7 +269,9 @@ function makeWeight(svg, w, mode) {
   }
   if (w.t === 'db1') { const a = circ('iron', 6); return j => put(a, j.nh); }
   if (w.t === 'bar') {
-    const bar = lin('barline', 3.5), p1 = circ('iron', 7.2), p2 = circ('iron', 7.2);
+    const bar = flat ? lin('barline', 3.5) : null, p1 = circ('iron', 7.2), p2 = flat ? circ('iron', 7.2) : null;
+    const hub = flat ? null : circ('iron faint', 2.2);
+    const put2 = (e, c) => { e.setAttribute('cx', c[0].toFixed(1)); e.setAttribute('cy', c[1].toFixed(1)); };
     return j => {
       let a, b;
       const anchor = w.at === 'sh' ? j.shM : w.at === 'hip' ? j.hipM : null;
@@ -213,13 +283,14 @@ function makeWeight(svg, w, mode) {
           const ux = dx / m * 7, uy = dy / m * 7;
           a = [n[0] - ux, n[1] - uy]; b = [f[0] + ux, f[1] + uy]; }
       } else {
+        /* Side camera: the bar points straight at the viewer, so the near
+           plate hides the far one. One plate, the bar end as its hub. */
         const c = anchor ? [anchor[0] + (w.dx || 0), anchor[1] + (w.dy || 0)] : proj(j.nh);
-        a = [c[0] - 18, c[1]]; b = [c[0] + 18, c[1]];
+        put2(p1, c); put2(hub, c); return;
       }
       seg2(bar, a, b);
-      const t = flat ? 0 : 3;
-      p1.setAttribute('cx', (a[0] + t).toFixed(1)); p1.setAttribute('cy', a[1].toFixed(1));
-      p2.setAttribute('cx', (b[0] - t).toFixed(1)); p2.setAttribute('cy', b[1].toFixed(1));
+      p1.setAttribute('cx', a[0].toFixed(1)); p1.setAttribute('cy', a[1].toFixed(1));
+      p2.setAttribute('cx', b[0].toFixed(1)); p2.setAttribute('cy', b[1].toFixed(1));
     };
   }
   if (w.t === 'cable') {
@@ -393,32 +464,6 @@ function makeMotion(ex) {
   };
 }
 
-/* Animator: same handles as v3 (start/stop/still). `view` is 'side' or
-   'front'; a `lying` exercise renders its front view from overhead. Pass
-   { overlay: true } as the 4th argument for the degree readout and arrow. */
-function makeAnimator(svg, ex, view, opts) {
-  const mode = view === 'front' ? (ex.lying ? 'over' : 'front') : 'side';
-  drawProps(svg, [{ t: 'floor' }].concat(ex.props || []), mode);
-  const setPose = makeFigure(svg, mode);
-  const weight = makeWeight(svg, ex.weight, mode);
-  const mo = makeMotion(ex);
-  const ovl = opts && opts.overlay ? makeOverlay(svg, ex, mode) : null;
-  let raf = null, t0 = null, last = null;
-  const show = (p, dt = 0) => { const j = setPose(p); if (weight) weight(j); if (ovl) ovl(j, dt); };
-  function frame(ts) {
-    if (t0 === null) { t0 = ts; last = ts; mo.reset(); }
-    const dt = (ts - last) / 1000;
-    show(mo.frame(((ts - t0) % mo.cycleMs) / mo.cycleMs, dt), dt);
-    last = ts;
-    raf = requestAnimationFrame(frame);
-  }
-  return {
-    start() { if (!raf) raf = requestAnimationFrame(frame); },
-    stop() { if (raf) { cancelAnimationFrame(raf); raf = null; t0 = null; } },
-    still() { show(mo.still()); }
-  };
-}
-
 /* ---- Coaching overlay (optional): live joint angle + motion arrow ---------
    Degree readout (corner of the stage) + an arc on the joint: the true 3D angle of the joint that works hardest in the
    lift (auto-picked as the one whose angle changes most across the key poses;
@@ -495,7 +540,7 @@ function makeOverlay(svg, ex, mode) {
       const ctr = proj(j.hipM), cs = proj(j.shM), mx = (ctr[0] + cs[0]) / 2;
       const trunk = pick(j) === j.hipM || Math.abs(p[0] - mx) < 6;
       const side = trunk ? (mode === 'side' ? -1 : 1) : Math.sign(p[0] - mx);
-      const gap = 22 + (ex.weight && ex.weight.t === 'bar' && mode === 'side' ? 16 : 0);
+      const gap = 22 + (ex.weight && ex.weight.t === 'bar' && mode === 'side' ? 6 : 0);
       const sd = (p[0] + side * gap < 12 || p[0] + side * gap > 188) ? -side : side;
       const ox = p[0] + sd * gap, oy = p[1], L = 8, H = 4.5, W = 1.4, HW = 4;
       const pt = (a, b) => [ox + ux * a + nx * b, oy + uy * a + ny * b];
@@ -511,7 +556,9 @@ function makeOverlay(svg, ex, mode) {
    forces planted feet (see the motion layer). walk, benchpress and dbbench
    were re-solved in v4 from measured data (references/tools/solve-poses.js):
    gait angles (Perry), bench bottom elbow and touch point (van den Tillaar &
-   Ettema; Starting Strength). Other entries are the v3 hand-tuned poses. ---- */
+   Ettema; Starting Strength). v5 re-solved rdl and kbswing (planted feet,
+   balance over mid-foot, bar or bell path; references/tools/solve-rdl.js,
+   solve-kbswing.js). Other entries are the v3 hand-tuned poses. ---- */
 const ANIMS = {
   walk: { dur: 1200, cyclic: true, props: [{ t: 'tread' }], poses: [
     P({ x: 88, y: 92.7, t: 5, ht: -2, nl1: 21.4, nl2: 17.4, nf: 104, fl1: -16.1, fl2: -48.1, ff: 48, na1: -13, na2: 1, fa1: 17, fa2: 51 }),
@@ -524,10 +571,10 @@ const ANIMS = {
     P({ x: 88, y: 90.1, t: 5, ht: -2, nl1: 25, nl2: 5, nf: 98, fl1: -15.5, fl2: -21.5, ff: 74, na1: -8.6, na2: 8.3, fa1: 12.6, fa2: 43.7 }) ] },
 
   squat: { dur: 2100, asym: 0.58, plant: true, poses: [
-    P({ t: 6, na1: 80, na2: 83, naA: 20, fa1: 77, fa2: 80, faA: -20 }),
-    P({ x: 86, y: 98, t: 18, na1: 80, na2: 83, naA: 20, fa1: 77, fa2: 80, faA: -20,
+    P({ t: 6, na1: 80, na2: 83, naA: 6, fa1: 77, fa2: 80, faA: -6 }),
+    P({ x: 86, y: 98, t: 18, na1: 80, na2: 83, naA: 6, fa1: 77, fa2: 80, faA: -6,
         nl1: 42, nl2: -14, fl1: 40, fl2: -12, nlA: 12, flA: -12 }),
-    P({ x: 80, y: 117, t: 34, na1: 80, na2: 83, naA: 20, fa1: 77, fa2: 80, faA: -20,
+    P({ x: 80, y: 117, t: 34, na1: 80, na2: 83, naA: 6, fa1: 77, fa2: 80, faA: -6,
         nl1: 85, nl2: -32, fl1: 83, fl2: -30, nlA: 18, flA: -18, nf: 95, ff: 95 }) ] },
 
   backsquat: { dur: 2300, asym: 0.58, plant: true, weight: { t: 'bar', at: 'sh', dy: -4 }, poses: [
@@ -654,12 +701,14 @@ const ANIMS = {
     P({ x: 88, y: 96, t: 72, ht: -40, na1: -50, na2: -15, naA: -18, fa1: 8, fa2: 10, faA: -18,
         nl1: -25, nl2: -18, fl1: 38, fl2: -75, nlA: 8, flA: -14, nf: 80, ff: -50 }) ] },
 
-  rdl: { dur: 1900, asym: 0.62, weight: { t: 'bar' }, poses: [
-    P({ t: 4, na1: 7, na2: 7, naA: 72, fa1: 7, fa2: 7, faA: -72 }),
-    P({ x: 83, y: 91, t: 42, ht: -15, na1: 8, na2: 8, naA: 72, fa1: 8, fa2: 8, faA: -72,
-        nl1: -9, nl2: 3, fl1: -11, fl2: 5, nlA: 8, flA: -8 }),
-    P({ x: 76, y: 91, t: 78, ht: -30, na1: 10, na2: 10, naA: 72, fa1: 10, fa2: 10, faA: -72,
-        nl1: -16, nl2: 6, fl1: -19, fl2: 9, nlA: 8, flA: -8 }) ] },
+  /* RDL, solved (references/tools/solve-rdl.js): feet planted, soft knees
+     (5° → 22°), shins near vertical, hips travel back, bar rides down the
+     legs over mid-foot to just below the knees. Double overhand grip, hands
+     just outside the thighs (gz 17), arms angled slightly back (lats on). */
+  rdl: { dur: 1900, asym: 0.62, plant: true, weight: { t: 'bar' }, poses: [
+    P({ x: 85.3, y: 90.5, t: 6, ht: 0, na1: 8, na2: 8, naA: 0, fa1: 8, fa2: 8, faA: 0, gz: 17, nl1: 8.5, nl2: 3.5, fl1: 8.5, fl2: 3.5, nlA: 3, flA: -3, nf: 90, ff: 90 }),
+    P({ x: 79.6, y: 91.7, t: 52, ht: -6, na1: -18.7, na2: -18.7, naA: 0, fa1: -18.7, fa2: -18.7, faA: 0, gz: 17, nl1: 19, nl2: 6, fl1: 19, fl2: 6, nlA: 3, flA: -3, nf: 90, ff: 90 }),
+    P({ x: 75.5, y: 93.5, t: 76, ht: -12, na1: -18.7, na2: -18.7, naA: 0, fa1: -18.7, fa2: -18.7, faA: 0, gz: 17, nl1: 28.5, nl2: 6.5, fl1: 28.5, fl2: 6.5, nlA: 3, flA: -3, nf: 90, ff: 90 }) ] },
 
   lunge: { dur: 1700, asym: 0.58, weight: { t: 'db' }, poses: [
     P({ na1: 8, na2: 8, naA: 74, fa1: 8, fa2: 8, faA: -74 }),
@@ -716,11 +765,15 @@ const ANIMS = {
     P({ t: 2, na1: 123, na2: 45.5, naA: 25, fa1: 123, fa2: 45.5, faA: -25 }),
     P({ t: 2, na1: 167.8, na2: 53.7, naA: 60, fa1: 167.8, fa2: 53.7, faA: -60 }) ] },
 
-  kbswing: { dur: 1700, asym: 0.45, weight: { t: 'db1' }, poses: [
-    P({ x: 76, y: 92, t: 65, ht: -25, na1: 6.2, na2: -63.1, naA: 8, fa1: 6.2, fa2: -63.1, faA: -8,
-        nl1: -14, nl2: 6, fl1: -16, fl2: 8, nlA: 8, flA: -8 }),
-    P({ x: 90, y: 90, t: 2, ht: 0, na1: 55.6, na2: 104.1, naA: 8, fa1: 55.6, fa2: 104.1, faA: -8,
-        nl1: 2, nl2: -1, fl1: 0, fl2: 1, nlA: 8, flA: -8 }) ] },
+  /* Kettlebell swing (hardstyle, two hands), solved
+     (references/tools/solve-kbswing.js): feet planted, straight arms, both
+     hands on the handle (gz 2), whole body balanced over mid-foot in every
+     key. Hike: hips back, soft knees, vertical shins, forearms on the inner
+     thighs. Connect: upright, arms on the body. Float: tall, bell at chest. */
+  kbswing: { dur: 1700, asym: 0.45, plant: true, weight: { t: 'db1' }, poses: [
+    P({ x: 80.4, y: 92, t: 63, ht: -14, na1: -42, na2: -42, naA: 0, fa1: -42, fa2: -42, faA: 0, gz: 2, nl1: 21.5, nl2: 1.5, fl1: 21.5, fl2: 1.5, nlA: 6, flA: -6, nf: 90, ff: 90 }),
+    P({ x: 89.4, y: 90.3, t: 16, ht: -4, na1: -9, na2: -9, naA: 0, fa1: -9, fa2: -9, faA: 0, gz: 2, nl1: 5, nl2: -3, fl1: 5, fl2: -3, nlA: 6, flA: -6, nf: 90, ff: 90 }),
+    P({ x: 87.9, y: 90.3, t: -4, ht: 0, na1: 87, na2: 87, naA: 0, fa1: 87, fa2: 87, faA: 0, gz: 2, nl1: 4, nl2: 2, fl1: 4, fl2: 2, nlA: 6, flA: -6, nf: 90, ff: 90 }) ] },
 
   lyinglegraise: { dur: 1600, asym: 0.45, lying: true, props: [{ t: 'mat', x: 30, w: 110 }], poses: [
     P({ x: 92, y: 132, t: -84, ht: 14, na1: 80, na2: 85, naA: 25, fa1: 80, fa2: 85, faA: -25,
@@ -744,3 +797,378 @@ const ANIMS = {
     P({ x: 88, y: 121, t: 81, ht: -35, na1: 18, na2: 85, naA: 15, fa1: 14, fa2: 81, faA: -15,
         nl1: -63, nl2: -75, fl1: -60, fl2: -72, nlA: -8, flA: 8, nf: -90, ff: -88 }) ] },
 };
+
+/* ---- Figure v5: a more human body with worked-muscle colours. -------------
+   Curved limb
+   profiles (real muscle bulges), shades every part as a 3D form (light edge,
+   shadow side), cuts a thin gap where parts overlap, sorts parts by depth in
+   the front and overhead cameras, and paints the muscles an exercise works.
+
+   Muscle data: main = target muscles, help = synergists, after ExRx.net's
+   exercise analyses, cross-checked against exercise-library.json. */
+
+const MUSCLE_NAMES = { chest: 'Chest', delts: 'Shoulders', triceps: 'Triceps',
+  biceps: 'Biceps', forearms: 'Forearms', abs: 'Abs', lats: 'Lats',
+  upperBack: 'Upper back', traps: 'Traps', lowerBack: 'Lower back',
+  glutes: 'Glutes', quads: 'Quads', hamstrings: 'Hamstrings', calves: 'Calves' };
+const MUSCLES = {
+  squat: [['quads', 'glutes'], ['hamstrings', 'lowerBack', 'calves']],
+  backsquat: [['quads', 'glutes'], ['hamstrings', 'lowerBack', 'calves']],
+  benchpress: [['chest'], ['delts', 'triceps']],
+  dbbench: [['chest'], ['delts', 'triceps']],
+  inclinepress: [['chest', 'delts'], ['triceps']],
+  chestpress: [['chest'], ['delts', 'triceps']],
+  latpulldown: [['lats'], ['biceps', 'upperBack', 'forearms']],
+  shoulderpress: [['delts'], ['triceps', 'traps']],
+  ohp: [['delts'], ['triceps', 'traps', 'abs']],
+  row: [['lats', 'upperBack'], ['biceps', 'forearms', 'delts']],
+  legpress: [['quads', 'glutes'], ['hamstrings', 'calves']],
+  legext: [['quads'], []],
+  legcurl: [['hamstrings'], ['calves']],
+  calfraise: [['calves'], []],
+  curl: [['biceps'], ['forearms']],
+  barbellcurl: [['biceps'], ['forearms']],
+  hammercurl: [['biceps', 'forearms'], []],
+  pushdown: [['triceps'], []],
+  overheadext: [['triceps'], []],
+  lateralraise: [['delts'], ['traps']],
+  fly: [['chest'], ['delts']],
+  onearmrow: [['lats', 'upperBack'], ['biceps', 'delts', 'forearms']],
+  rdl: [['hamstrings', 'glutes'], ['lowerBack', 'forearms']],
+  lunge: [['quads', 'glutes'], ['hamstrings', 'calves']],
+  kneeraise: [['abs'], ['forearms', 'lats']],
+  crunch: [['abs'], []],
+  pushup: [['chest'], ['triceps', 'delts', 'abs']],
+  pullup: [['lats'], ['biceps', 'upperBack', 'forearms']],
+  dip: [['triceps', 'chest'], ['delts']],
+  shrug: [['traps'], ['forearms']],
+  hipthrust: [['glutes'], ['hamstrings', 'quads']],
+  facepull: [['delts', 'upperBack'], ['traps', 'biceps']],
+  kbswing: [['glutes', 'hamstrings'], ['lowerBack', 'abs']],
+  lyinglegraise: [['abs'], []],
+  bentrow: [['lats', 'upperBack'], ['biceps', 'lowerBack', 'forearms']],
+  uprightrow: [['delts', 'traps'], ['biceps']],
+  plank: [['abs'], ['delts', 'glutes']],
+  walk: [['glutes', 'quads', 'calves'], ['hamstrings', 'abs']] };
+for (const k in MUSCLES) if (ANIMS[k]) ANIMS[k].muscles = { main: MUSCLES[k][0], help: MUSCLES[k][1] };
+const muscleLegend = ex => ex.muscles
+  ? { main: ex.muscles.main.map(m => MUSCLE_NAMES[m]), help: ex.muscles.help.map(m => MUSCLE_NAMES[m]) } : null;
+
+/* Limb profiles: half-widths at stations along the bone, separately for the
+   front (anterior) and back (posterior) side, so a calf bulges behind the
+   shin and a quad in front of the thigh. */
+const PROF = {
+  uarm:  { at: [0, .22, .55, .85, 1], ant: [5.1, 4.6, 5.1, 4.3, 4.0], post: [5.1, 5.3, 4.9, 4.2, 4.0] },
+  farm:  { at: [0, .25, .6, .9, 1],   ant: [4.0, 4.4, 3.7, 3.0, 2.9], post: [4.0, 4.1, 3.5, 3.0, 2.9] },
+  thigh: { at: [0, .25, .6, .88, 1],  ant: [7.4, 7.9, 7.1, 5.9, 5.4], post: [7.4, 7.6, 6.6, 5.6, 5.3] },
+  shin:  { at: [0, .28, .55, .85, 1], ant: [5.0, 4.6, 4.1, 3.6, 3.6], post: [5.0, 6.0, 4.9, 3.7, 3.6] } };
+/* Torso, hip (0) to shoulder (1). Side camera: depth profile, front and back.
+   Front cameras: half-width, symmetric (hips, waist, lat flare, shoulders). */
+const TORSO = { at: [0, .14, .36, .58, .78, .92, 1],
+  ant: [6.6, 6.2, 5.8, 6.4, 8.2, 7.8, 6.6], post: [8.9, 8.2, 6.6, 7.2, 8.4, 8.0, 6.6],
+  /* front cams: pelvis wider than the tops of the thighs (hips at z ±8.5 plus
+     thigh radius 7.4), waist in, lats and chest out, shoulders under the delts */
+  wide: [15.6, 14.6, 11.6, 12.6, 13.8, 14.4, 13.2] };
+/* Where each muscle sits. seg: body part. side: 'ant'/'post' in the side
+   camera; faces: which face shows it in front/overhead cameras ('front' or
+   'back'). s: stations along the part. lat: torso width band, front cams. */
+const REGIONS = {
+  chest: [{ seg: 'torso', side: 'ant', face: 'front', s: [.6, .93], lat: [.1, .95], pair: true }],
+  abs: [{ seg: 'torso', side: 'ant', face: 'front', s: [.1, .58], lat: [0, .42] }],
+  lats: [{ seg: 'torso', side: 'post', face: 'both', s: [.4, .8], lat: [.66, 1], pair: true }],
+  upperBack: [{ seg: 'torso', side: 'post', face: 'back', s: [.68, .97], lat: [0, .62] }],
+  traps: [{ seg: 'torso', side: 'post', face: 'both', s: [.9, 1.04], lat: [.12, .58], pair: true }],
+  lowerBack: [{ seg: 'torso', side: 'post', face: 'back', s: [.1, .42], lat: [0, .4] }],
+  glutes: [{ seg: 'torso', side: 'post', face: 'back', s: [-.04, .16], lat: [.05, 1], pair: true },
+           { seg: 'thigh', side: 'post', face: 'back', s: [0, .22] }],
+  quads: [{ seg: 'thigh', side: 'ant', face: 'front', s: [.1, .9] }],
+  hamstrings: [{ seg: 'thigh', side: 'post', face: 'back', s: [.18, .9] }],
+  calves: [{ seg: 'shin', side: 'post', face: 'back', s: [.08, .62] }],
+  biceps: [{ seg: 'uarm', side: 'ant', face: 'front', s: [.25, .85] }],
+  triceps: [{ seg: 'uarm', side: 'post', face: 'back', s: [.15, .85] }],
+  forearms: [{ seg: 'farm', side: 'both', face: 'both', s: [.04, .7] }],
+  delts: [] };   // drawn as the shoulder cap
+
+const lerpProf = (at, vals, s) => { s = Math.max(0, Math.min(1, s));
+  for (let i = 1; i < at.length; i++) if (s <= at[i]) {
+    const t = (s - at[i - 1]) / (at[i] - at[i - 1]); return vals[i - 1] + (vals[i] - vals[i - 1]) * t; }
+  return vals[vals.length - 1]; };
+const f1 = v => v.toFixed(1);
+/* Smooth closed path through points (Catmull-Rom as cubic Béziers). */
+function smoothPath(pts) {
+  const n = pts.length; let d = `M${f1(pts[0][0])},${f1(pts[0][1])}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+    d += `C${f1(p1[0] + (p2[0] - p0[0]) / 6)},${f1(p1[1] + (p2[1] - p0[1]) / 6)} ` +
+         `${f1(p2[0] - (p3[0] - p1[0]) / 6)},${f1(p2[1] - (p3[1] - p1[1]) / 6)} ${f1(p2[0])},${f1(p2[1])}`;
+  }
+  return d + 'Z';
+}
+const polyPath = pts => 'M' + pts.map(p => f1(p[0]) + ',' + f1(p[1])).join('L') + 'Z';
+
+let FIG_UID = 0;
+function makeFigure(svg, mode, ex) {
+  const proj = projFor(mode), flat = mode === 'front' || mode === 'over', diag = isDiag(mode), uid = 'f' + (++FIG_UID);
+  const defs = svgEl(svg, 'defs', {});
+  const root = svgEl(svg, 'g', { class: 'body5' });
+  const musc = ex && ex.muscles ? ex.muscles : { main: [], help: [] };
+  const tier = m => musc.main.includes(m) ? 'main' : musc.help.includes(m) ? 'help' : null;
+  /* One shading gradient per part, re-aimed every frame across its width. */
+  function grad(id, cls) {
+    const g = svgEl(defs, 'linearGradient', { id: uid + id, gradientUnits: 'userSpaceOnUse' });
+    svgEl(g, 'stop', { offset: '0', class: 'sh-lit ' + cls });
+    svgEl(g, 'stop', { offset: '.45', class: 'sh-mid ' + cls });
+    svgEl(g, 'stop', { offset: '1', class: 'sh-dark ' + cls });
+    return g;
+  }
+  const aim = (g, c, n, r) => { g.setAttribute('x1', f1(c[0] + n[0] * r)); g.setAttribute('y1', f1(c[1] + n[1] * r));
+    g.setAttribute('x2', f1(c[0] - n[0] * r)); g.setAttribute('y2', f1(c[1] - n[1] * r)); };
+  /* A body part: gap outline underneath, shaded base, muscle patches. */
+  function part(group, id, cls) {
+    const g = grad(id, cls);
+    return { g, gap: svgEl(group.under, 'path', { class: 'gap' }),
+      base: svgEl(group.body, 'path', { class: 'skin ' + cls, fill: `url(#${uid + id})` }),
+      mus: svgEl(group.body, 'g', { class: 'musg ' + cls }) };
+  }
+  function group(name) {
+    const g = svgEl(root, 'g', { 'data-part': name });
+    return { el: g, under: svgEl(g, 'g', {}), body: svgEl(g, 'g', {}), name };
+  }
+  const side = cls => flat ? 'near' : cls;
+  const G = { fLeg: group('fLeg'), fArm: group('fArm'), torso: group('torso'), nLeg: group('nLeg'), nArm: group('nArm') };
+  const P5 = {
+    fThigh: part(G.fLeg, 'ft', side('far')), fShin: part(G.fLeg, 'fs', side('far')), fFoot: part(G.fLeg, 'ff', side('far')),
+    fUarm: part(G.fArm, 'fu', side('far')), fFarm: part(G.fArm, 'fa', side('far')), fHand: part(G.fArm, 'fh', side('far')),
+    torso: part(G.torso, 'to', 'near'), neck: part(G.torso, 'ne', 'near'), head: part(G.torso, 'hd', 'near'),
+    nThigh: part(G.nLeg, 'nt', 'near'), nShin: part(G.nLeg, 'ns', 'near'), nFoot: part(G.nLeg, 'nf', 'near'),
+    nUarm: part(G.nArm, 'nu', 'near'), nFarm: part(G.nArm, 'na', 'near'), nHand: part(G.nArm, 'nh', 'near'),
+    nDelt: part(G.nArm, 'nd', 'near'), fDelt: part(G.fArm, 'fd', side('far')) };
+  const nose = mode === 'side' ? svgEl(G.torso.body, 'path', { class: 'skin near nose' }) : null;
+  const LIGHT = [-0.55, -0.83];
+
+  /* Which face of the body the camera sees: side sees both halves; front
+     sees the front; overhead sees the front if lying face up, else the back. */
+  let face = 'front';
+  const showOn = (reg, flatFace) => !flat ? true : reg.face === 'both' || reg.face === flatFace;
+
+  function paintPatches(p, list) {
+    while (p.mus.firstChild) p.mus.removeChild(p.mus.firstChild);
+    for (const [pts, t] of list) svgEl(p.mus, 'path', { d: smoothPath(pts), class: 'mus ' + t });
+  }
+  /* Limb segment from joint A to joint B (projected), profile pr. */
+  function limb(p, A, B, pr, segName, rEnd) {
+    const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1e-6;
+    const u = [dx / L, dy / L], nA = [u[1], -u[0]];          // anterior normal (side cam)
+    const pt = (s, sgn, r) => [A[0] + dx * s + nA[0] * sgn * r, A[1] + dy * s + nA[1] * sgn * r];
+    const ant = [], post = [];
+    for (const s of pr.at) { ant.push(pt(s, 1, flat ? (lerpProf(pr.at, pr.ant, s) + lerpProf(pr.at, pr.post, s)) / 2 : lerpProf(pr.at, pr.ant, s)));
+      post.push(pt(s, -1, flat ? (lerpProf(pr.at, pr.ant, s) + lerpProf(pr.at, pr.post, s)) / 2 : lerpProf(pr.at, pr.post, s))); }
+    const r0 = pr.ant[0], r1 = rEnd != null ? rEnd : pr.ant[pr.ant.length - 1];
+    const angN = Math.atan2(nA[1], nA[0]);
+    /* Round caps: around B from the front edge to the back edge, then
+       around A back to the front, so joints stay round as limbs bend. */
+    const endCap = [0.25, 0.5, 0.75].map(f => { const a = angN + Math.PI * f; return [B[0] + Math.cos(a) * r1, B[1] + Math.sin(a) * r1]; });
+    const startCap = [0.25, 0.5, 0.75].map(f => { const a = angN + Math.PI + Math.PI * f; return [A[0] + Math.cos(a) * r0, A[1] + Math.sin(a) * r0]; });
+    const outline = [...ant, ...endCap, ...post.reverse(), ...startCap];
+    const d = smoothPath(outline);
+    p.base.setAttribute('d', d); p.gap.setAttribute('d', d);
+    const mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], rMid = lerpProf(pr.at, pr.ant, .4);
+    const lit = nA[0] * LIGHT[0] + nA[1] * LIGHT[1] >= 0 ? nA : [-nA[0], -nA[1]];
+    aim(p.g, mid, lit, rMid);
+    /* muscle patches */
+    const list = [];
+    for (const m of [...musc.main, ...musc.help]) for (const reg of REGIONS[m] || []) {
+      if (reg.seg !== segName || !showOn(reg, face)) continue;
+      const [s0, s1] = reg.s, steps = 5, A1 = [], B1 = [];
+      for (let i = 0; i <= steps; i++) { const s = s0 + (s1 - s0) * i / steps;
+        const ra = lerpProf(pr.at, pr.ant, s), rp = lerpProf(pr.at, pr.post, s);
+        if (flat || reg.side === 'both') { A1.push(pt(s, 1, (flat ? (ra + rp) / 2 : ra) * .86)); B1.push(pt(s, -1, (flat ? (ra + rp) / 2 : rp) * .86)); }
+        else if (reg.side === 'ant') { A1.push(pt(s, 1, ra * .9)); B1.push(pt(s, 1, ra * .05)); }
+        else { A1.push(pt(s, -1, rp * .9)); B1.push(pt(s, -1, rp * .05)); } }
+      list.push([[...A1, ...B1.reverse()], tier(m)]);
+    }
+    paintPatches(p, list);
+    return u;
+  }
+  function torso(p, hip, sh, jHipN, jHipF) {
+    const dx = sh[0] - hip[0], dy = sh[1] - hip[1], L = Math.hypot(dx, dy) || 1e-6;
+    const u = [dx / L, dy / L], nA = [-u[1], u[0]];          // anterior normal for an upward bone
+    const at = TORSO.at, A = [], B = [];
+    /* Front cams: keep the torso's lateral axis on the hips' screen line so
+       a turned or lying body narrows correctly. */
+    let lat = nA;
+    if (flat) { const hx = jHipN[0] - jHipF[0], hy = jHipN[1] - jHipF[1], hl = Math.hypot(hx, hy);
+      if (hl > 2) lat = [hx / hl, hy / hl]; }
+    /* Diagonal camera: the torso is roughly an ellipse in cross-section, so
+       its screen width mixes body depth and shoulder width by the yaw. */
+    const cY = Math.cos(RAD(DIAG.yaw)), sY = Math.sin(RAD(DIAG.yaw));
+    const wAt = (s, sgn) => flat ? lerpProf(at, TORSO.wide, s)
+      : diag ? Math.hypot(lerpProf(at, sgn > 0 ? TORSO.ant : TORSO.post, s) * cY, lerpProf(at, TORSO.wide, s) * sY * .92)
+      : lerpProf(at, sgn > 0 ? TORSO.ant : TORSO.post, s);
+    const pt = (s, sgn, k = 1) => [hip[0] + dx * s + lat[0] * sgn * wAt(s, sgn) * k, hip[1] + dy * s + lat[1] * sgn * wAt(s, sgn) * k];
+    for (const s of at) { A.push(pt(s, 1)); B.push(pt(s, -1)); }
+    const outline = [...A, pt(1.03, 1, .55), pt(1.03, -1, .55), ...B.reverse(), pt(-.04, -1, .8), pt(-.04, 1, .8)];
+    const d = smoothPath(outline);
+    p.base.setAttribute('d', d); p.gap.setAttribute('d', d);
+    const mid = [hip[0] + dx * .55, hip[1] + dy * .55];
+    const ln = flat ? lat : nA, lit = ln[0] * LIGHT[0] + ln[1] * LIGHT[1] >= 0 ? ln : [-ln[0], -ln[1]];
+    aim(p.g, mid, lit, flat ? 11 : 8);
+    const list = [];
+    for (const m of [...musc.main, ...musc.help]) for (const reg of REGIONS[m] || []) {
+      if (reg.seg !== 'torso' || !showOn(reg, face)) continue;
+      const [s0, s1] = reg.s, steps = 6;
+      const build = sgn => { const P1 = [], P2 = [];
+        for (let i = 0; i <= steps; i++) { const s = s0 + (s1 - s0) * i / steps;
+          if (flat) { P1.push(pt(s, sgn, reg.lat[1] * .94)); P2.push(pt(s, sgn, reg.lat[0])); }
+          else { const sg = reg.side === 'ant' ? 1 : -1; P1.push(pt(s, sg, .9)); P2.push(pt(s, sg, .08)); } }
+        return [...P1, ...P2.reverse()]; };
+      if (!flat) list.push([build(1), tier(m)]);
+      else if (reg.pair) { list.push([build(1), tier(m)]); list.push([build(-1), tier(m)]); }
+      else { const P1 = [], P2 = [];        // one band across the centre line
+        for (let i = 0; i <= steps; i++) { const s = s0 + (s1 - s0) * i / steps;
+          P1.push(pt(s, 1, reg.lat[1])); P2.push(pt(s, -1, reg.lat[1])); }
+        list.push([[...P1, ...P2.reverse()], tier(m)]); }
+    }
+    paintPatches(p, list);
+    return { u, nA };
+  }
+  function blob(p, C, rx, ry, rot, deltTier) {
+    const pts = [];
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2;
+      const x = Math.cos(a) * rx, y = Math.sin(a) * ry;
+      pts.push([C[0] + x * Math.cos(rot) - y * Math.sin(rot), C[1] + x * Math.sin(rot) + y * Math.cos(rot)]); }
+    const d = smoothPath(pts);
+    p.base.setAttribute('d', d); p.gap.setAttribute('d', d);
+    aim(p.g, C, LIGHT, Math.max(rx, ry));
+    if (deltTier !== undefined) paintPatches(p, deltTier ? [[pts.map(q => [C[0] + (q[0] - C[0]) * .86, C[1] + (q[1] - C[1]) * .86]), deltTier]] : []);
+  }
+  function shoe(p, ank, toe) {
+    const dx = toe[0] - ank[0], dy = toe[1] - ank[1], L = Math.hypot(dx, dy);
+    if (L < 2.5) { blob(p, [ank[0], ank[1] + 1.5], 3.6, 2.6, 0); return; }   // foot toward camera
+    const u = [dx / L, dy / L], n = [u[1], -u[0]];                    // n: top of foot (side cam)
+    const up = n[1] < 0 ? n : [-n[0], -n[1]];
+    const q = (a, b) => [ank[0] + u[0] * a + up[0] * b, ank[1] + u[1] * a + up[1] * b];
+    const pts = [q(-3.2, 1.2), q(-3.4, -1.6), q(-1, -2.6), q(L * .55, -2.5), q(L + 1.6, -1.6), q(L + 2, .2), q(L * .6, 1.6), q(1, 2.6)];
+    const d = smoothPath(pts); p.base.setAttribute('d', d); p.gap.setAttribute('d', d);
+    aim(p.g, ank, up, 3);
+  }
+  const deltT = tier('delts');
+  const setPose = function (pz) {
+    const j = fk3(pz), P2 = q => proj(q);
+    face = mode === 'over' && pz.t > 0 ? 'back' : 'front';
+    const hip = P2(j.hipM), sh = P2(j.shM), hd = P2(j.hd);
+    const tor = torso(P5.torso, hip, sh, P2(j.hipN), P2(j.hipF));
+    /* neck + head (head a touch taller than wide), nose shows facing */
+    const neckBase = [sh[0] + (hd[0] - sh[0]) * .05, sh[1] + (hd[1] - sh[1]) * .05];
+    limb(P5.neck, neckBase, [sh[0] + (hd[0] - sh[0]) * .55, sh[1] + (hd[1] - sh[1]) * .55],
+      { at: [0, 1], ant: [4.3, 3.6], post: [4.3, 3.6] }, 'neck');
+    const hRot = Math.atan2(hd[1] - sh[1], hd[0] - sh[0]) + Math.PI / 2;
+    blob(P5.head, hd, flat ? 6.8 : 7.0, 7.9, hRot);
+    if (nose) { const fwd = [Math.cos(hRot), Math.sin(hRot)];  // perpendicular to neck = facing
+      const f = fwd[0] >= 0 ? fwd : fwd;                       // figure faces +x in side view
+      const b = [hd[0] + f[0] * 6.4, hd[1] + f[1] * 6.4];
+      nose.setAttribute('d', polyPath([[b[0] - f[1] * 1.6, b[1] + f[0] * 1.6], [b[0] + f[0] * 2.2 + 0.4, b[1] + f[1] * 2.2 + 1.2], [b[0] + f[1] * 1.4, b[1] - f[0] * 1.4]])); }
+    limb(P5.fThigh, P2(j.hipF), P2(j.fkn), PROF.thigh, 'thigh');
+    limb(P5.fShin, P2(j.fkn), P2(j.fan), PROF.shin, 'shin');
+    shoe(P5.fFoot, P2(j.fan), P2(j.ff));
+    limb(P5.nThigh, P2(j.hipN), P2(j.nk), PROF.thigh, 'thigh');
+    limb(P5.nShin, P2(j.nk), P2(j.na), PROF.shin, 'shin');
+    shoe(P5.nFoot, P2(j.na), P2(j.nf));
+    limb(P5.fUarm, P2(j.shF), P2(j.fe), PROF.uarm, 'uarm');
+    limb(P5.fFarm, P2(j.fe), P2(j.fh), PROF.farm, 'farm');
+    limb(P5.nUarm, P2(j.shN), P2(j.ne), PROF.uarm, 'uarm');
+    limb(P5.nFarm, P2(j.ne), P2(j.nh), PROF.farm, 'farm');
+    const hand = (p, e, h) => { const r = Math.atan2(h[1] - e[1], h[0] - e[0]);
+      blob(p, [h[0] + Math.cos(r) * 2, h[1] + Math.sin(r) * 2], 3.4, 2.5, r); };
+    hand(P5.fHand, P2(j.fe), P2(j.fh)); hand(P5.nHand, P2(j.ne), P2(j.nh));
+    const dRot = Math.atan2(tor.u[1], tor.u[0]);
+    blob(P5.nDelt, P2(j.shN), 5.7, 5.2, dRot, deltT); blob(P5.fDelt, P2(j.shF), 5.7, 5.2, dRot, deltT);
+    /* Depth order. Side: fixed far → near. Front: toward the viewer (+x)
+       last. Overhead: toward the ceiling (−y) last. */
+    if (flat || diag) {
+      const depth = depthFor(mode);
+      const dz = { fLeg: [j.hipF, j.fkn, j.fan], nLeg: [j.hipN, j.nk, j.na], fArm: [j.shF, j.fe, j.fh], nArm: [j.shN, j.ne, j.nh], torso: [j.hipM, j.shM] };
+      const order = Object.keys(dz).map(k => [k, dz[k].reduce((a, q) => a + depth(q), 0) / dz[k].length + (k === 'torso' ? 0.01 : 0)])
+        .sort((a, b) => a[1] - b[1]).map(x => x[0]);
+      for (const k of order) root.appendChild(G[k].el);
+    }
+    return j;
+  };
+  setPose.arms = { nArm: G.nArm.body, fArm: G.fArm.body };   // weights ride with the hands
+  return setPose;
+}
+
+/* Fit the camera to the movement: zoom so the figure, its equipment and the
+   floor fill the stage (capped so small movements are not blown up). */
+function frameFor(ex, mode) {
+  const proj = projFor(mode);
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const add = (x, y, r = 0) => { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); };
+  for (const p of ex.poses) { const j = fk3(p);
+    for (const k of ['hd', 'shN', 'shF', 'ne', 'nh', 'fe', 'fh', 'hipN', 'hipF', 'nk', 'na', 'fkn', 'fan', 'nf', 'ff']) {
+      const q = proj(j[k]); add(q[0], q[1], k === 'hd' ? 9 : 8); }
+    if (ex.weight && ex.weight.t === 'bar') {
+      const an = ex.weight.at === 'sh' ? j.shM : ex.weight.at === 'hip' ? j.hipM : null;
+      if (mode === 'side') { const q = an ? proj(an) : proj(j.nh); add(q[0], q[1], 9); }
+      else if (isDiag(mode)) { const ps = an ? [[an[0], an[1], 26], [an[0], an[1], -26]] : [[j.nh[0], j.nh[1], j.nh[2] + 8], [j.fh[0], j.fh[1], j.fh[2] - 8]];
+        for (const q of ps.map(proj)) add(q[0], q[1], 8); }
+      else { const q = proj(j.nh); add(q[0] - 26, q[1], 8); add(q[0] + 26, q[1], 8); } } }
+  if (isDiag(mode)) for (const pr of ex.props || []) for (const sh of propShapes(pr)) {
+    if (sh.fit === false) continue;
+    const ps = sh.box ? boxCorners(sh.box) : sh.quad ? sh.quad : sh.line.slice(0, 2);
+    for (const q of ps.map(proj)) add(q[0], q[1], 1);
+  }
+  else for (const pr of ex.props || []) {
+    if (pr.t === 'bench' && mode === 'side') { add(pr.x, pr.y); add(pr.x + pr.w, FLOOR); }
+    if (pr.t === 'tread' && mode !== 'over') { add(mode === 'side' ? 48 : 70, FLOOR + 6); add(mode === 'side' ? 143 : 130, 111); }
+    if (pr.t === 'pullbar' && mode !== 'over') add(100, pr.y - 4);
+    if (pr.t === 'seat' && mode === 'side') { add(pr.x - 16, pr.y); add(pr.x + 16, FLOOR); }
+  }
+  if (mode === 'side' || mode === 'front') add(x0, FLOOR + 3);
+  const pad = 6, AR = 200 / 152;
+  let w = x1 - x0 + pad * 2, h = y1 - y0 + pad * 2;
+  if (w / h > AR) h = w / AR; else w = h * AR;
+  if (w < 118) { w = 118; h = w / AR; }                 // zoom cap ≈ 1.7×
+  if (w > 200) { w = 200; h = 152; }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  let vx = cx - w / 2, vy = cy - h / 2;
+  if (mode === 'side' || mode === 'front') vy = Math.min(vy, FLOOR + 6 - h);   // keep the floor near the bottom edge
+  return [vx, vy, w, h];
+}
+
+/* Animator: start/stop/still handles. `view` is 'side', 'front' or 'diag'.
+   A `lying` exercise renders 'front' from overhead and 'diag' from the head
+   end. Pass { overlay: true } for the degree readout and motion arrow. */
+function makeAnimator(svg, ex, view, opts) {
+  /* Diagonal: lying lifts are seen from the head end (the spotter's view),
+     everything else from the lifter's front corner. */
+  const j0 = fk3(ex.poses[0]);
+  const mode = view === 'front' ? (ex.lying ? 'over' : 'front')
+    : view === 'diag' ? (ex.lying && j0.hd[0] < j0.hipM[0] ? 'diagb' : 'diagf') : 'side';
+  const vb = frameFor(ex, mode);
+  svg.setAttribute('viewBox', vb.map(f1).join(' '));
+  const xs = ['hd', 'hipM', 'na', 'nh'].map(k => j0[k][0]), cxF = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const front = drawProps(svg, [{ t: 'floor' }].concat(ex.props || []), mode, depthFor(mode)(j0.hipM), cxF) || [];
+  const back = svgEl(svg, 'g', { class: 'behind' });
+  const setPose = makeFigure(svg, mode, ex);
+  const weight = makeWeight(svg, ex.weight, mode, back, setPose.arms);
+  for (const e of front) svg.appendChild(e);
+  const mo = makeMotion(ex);
+  const ovl = opts && opts.overlay ? makeOverlay(svg, ex, mode) : null;
+  if (ovl) { const t = svg.querySelector('.ovl-txt'), k = vb[2] / 200;
+    if (t) { t.setAttribute('x', f1(vb[0] + 7 * k)); t.setAttribute('y', f1(vb[1] + 13 * k)); t.style.fontSize = (8 * k) + 'px'; } }
+  let raf = null, t0 = null, last = null;
+  const show = (p, dt = 0) => { const j = setPose(p); if (weight) weight(j); if (ovl) ovl(j, dt); };
+  function frame(ts) {
+    if (t0 === null) { t0 = ts; last = ts; mo.reset(); }
+    const dt = (ts - last) / 1000;
+    show(mo.frame(((ts - t0) % mo.cycleMs) / mo.cycleMs, dt), dt);
+    last = ts;
+    raf = requestAnimationFrame(frame);
+  }
+  return {
+    start() { if (!raf) raf = requestAnimationFrame(frame); },
+    stop() { if (raf) { cancelAnimationFrame(raf); raf = null; t0 = null; } },
+    still() { show(mo.still()); }
+  };
+}
