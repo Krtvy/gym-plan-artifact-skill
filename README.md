@@ -20,14 +20,15 @@ Each exercise card carries:
   Drive through your heels.
 * The two mistakes beginners actually make on that movement.
 * When to breathe in and out, and how fast to move through each rep.
-* A looping animation, viewable from two camera angles.
+* A looping animation, viewable from three camera angles: side, front and a 3D diagonal.
+* The muscles the exercise works, coloured on the body (main muscles red, helpers light orange), with a legend.
 * Sets, reps and rest pulled straight from your plan.
 
 Tap a set number as you finish it and a rest timer starts by itself. Ticks survive a page reload,
 so you can lock your phone between sets. The whole page is one self contained file with no network
 calls, and it renders in light or dark theme.
 
-## Two camera angles
+## Camera angles
 
 ![Side and front views](docs/side-and-front.png)
 
@@ -68,9 +69,11 @@ The rig in `assets/rig.js` is a skeleton with real joint angles. Each exercise i
 key positions, and the animator moves between them. These decisions do most of the work of making
 it look human rather than mechanical:
 
-1. **Filled shapes, not lines.** Limbs are drawn as tapered filled polygons with discs at the
-   joints, so an arm gets thinner toward the wrist the way a real arm does. Drawing limbs as thick
-   strokes is what makes a figure read as a stick person.
+1. **A shaded, muscular body (v5).** Each limb has a curved outline with real muscle shapes (the
+   calf bulges behind the shin, the quad in front of the thigh), the torso has a waist and wide
+   shoulders, and every part is shaded like a 3D form. A thin outline separates parts that overlap,
+   and parts are drawn in depth order, so the front view no longer looks like one blob. The camera
+   zooms to fit each exercise.
 2. **Asymmetric timing.** Real lifting is not symmetrical. You lower a weight slowly and drive it
    back up faster. Each exercise sets what fraction of the loop the lowering phase takes.
 3. **Real three dimensional joints.** Every limb carries a sideways angle as well as a forward
@@ -82,7 +85,16 @@ it look human rather than mechanical:
    each breath, and the feet stay planted.
 5. **Poses solved from measured data.** The walk uses real gait angles and keeps the feet on the
    treadmill belt at one steady speed. The bench press keeps a fixed grip, touches the lower chest
-   and keeps the forearms near vertical. Other poses are still hand tuned.
+   and keeps the forearms near vertical. The Romanian deadlift and kettlebell swing keep the feet
+   planted and the body balanced over the middle of the foot, with the bar sliding down the legs and
+   the hands fixed on the bar. Since then every pose in the library has been re-solved from research
+   targets: joint ranges from studies where they exist (squat depth, lunge step length, leg curl and
+   leg extension ranges, bench incline, overhead triceps work), standard coaching positions where
+   they do not, and physics everywhere (planted feet, balance over the foot, a hanging body settling
+   under the bar). The solver scripts live in `references/tools/`, one per exercise family.
+6. **Worked muscles and a diagonal camera (v5).** Each exercise colours its main and helper muscles
+   on the body. A third camera looks from a diagonal (from the head end for lying exercises), and
+   the side view shows a barbell end on, with one plate, the way a real camera sees it.
 
 An optional overlay shows the live angle of the working joint (for example "KNEE 63°") and an
 arrow for which way the bar or hips are moving.
