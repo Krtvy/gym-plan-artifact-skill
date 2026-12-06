@@ -13,8 +13,8 @@ side, the front or a diagonal, with the muscles it works coloured on the body.
 ## What you get
 
 <table><tr>
-<td><img src="docs/guide-light.png" alt="A generated guide in the light theme"></td>
-<td><img src="docs/guide-dark.png" alt="The same guide in the dark theme"></td>
+<td><img src="docs/guide-light-v5.png" alt="A generated guide in the light theme"></td>
+<td><img src="docs/guide-dark-v5.png" alt="The same guide in the dark theme"></td>
 </tr></table>
 
 The screenshots use a made-up push, pull and legs plan.
@@ -48,7 +48,7 @@ the head end, where a spotter would stand.
 
 ## The animation library
 
-![All 38 animations in the library, seen from the diagonal camera](docs/animation-library.png)
+![All 38 animations in the library, seen from the diagonal camera](docs/animation-library-v5.png)
 
 All 38 animations, each one a still from the diagonal camera. The images in this README are drawn by
 the skill's own code: `bash docs/build/make-images.sh` rebuilds every one of them (it needs Google
