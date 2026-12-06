@@ -6,13 +6,18 @@ Give it your plan in whatever form you already have it. A PDF from your trainer,
 printout, a screenshot from WhatsApp, a spreadsheet, or text you type out. It reads the plan and
 builds you one page: every exercise gets the cues a trainer would actually say, the mistakes people
 usually make, breathing and tempo, and a looping animation of the movement you can watch from the
-side or from the front.
+side, the front or a diagonal, with the muscles it works coloured on the body.
 
-![Every exercise animation in the library](docs/animation-library.png)
+![Back squat, bench press and lateral raise animating, with the working joint angle shown](docs/demo.gif)
 
 ## What you get
 
-![The generated guide](docs/guide-light.png)
+<table><tr>
+<td><img src="docs/guide-light.png" alt="A generated guide in the light theme"></td>
+<td><img src="docs/guide-dark.png" alt="The same guide in the dark theme"></td>
+</tr></table>
+
+The screenshots use a made-up push, pull and legs plan.
 
 Each exercise card carries:
 
@@ -30,13 +35,24 @@ calls, and it renders in light or dark theme.
 
 ## Camera angles
 
-![Side and front views](docs/side-and-front.png)
+![Back squat and bench press from the side, front and diagonal cameras](docs/camera-views.png)
 
-The figure is posed in three dimensions, so the same exercise renders from either angle. The front
-view is the one that shows whether your knees are tracking out and how wide your elbows are flaring.
+The figure is posed in three dimensions, so the same exercise renders from any of three angles. The
+front view is the one that shows whether your knees are tracking out and how wide your elbows are
+flaring. The diagonal view turns the camera 40 degrees around the lifter and raises it a little, so
+you see depth and both sides of the body at once.
 
 For exercises done lying down the front view becomes an overhead view, because a camera placed in
-front of someone on a bench would only see the soles of their feet.
+front of someone on a bench would only see the soles of their feet, and the diagonal view looks from
+the head end, where a spotter would stand.
+
+## The animation library
+
+![All 38 animations in the library, seen from the diagonal camera](docs/animation-library.png)
+
+All 38 animations, each one a still from the diagonal camera. The images in this README are drawn by
+the skill's own code: `bash docs/build/make-images.sh` rebuilds every one of them (it needs Google
+Chrome, Node 22 or newer and ffmpeg).
 
 ## Install
 

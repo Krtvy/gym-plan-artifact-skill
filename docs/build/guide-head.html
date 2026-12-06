@@ -1,0 +1,164 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}</style></head><body>
+<meta charset="utf-8">
+<title>Sample Workout Guide</title>
+<style>
+  :root {
+    --bg: #EEF1EF; --surface: #FFFFFF; --stage: #F3F7F4;
+    --ink: #17241F; --mut: #5A6B63; --line: #D8DFDA;
+    --accent: #0B7A55; --accent-soft: #E2F0EA; --warn: #B3541E;
+    --fig: #24322C; --figfar: #A7B6AD; --iron: #0B7A55; --prop: #C6D0C9; --cable: #8B9A92;
+    --skin: #B9C0C6; --skinfar: #DDE1E4; --mus-main: #E0452B; --mus-help: #F5A26F;
+    --disp: "Avenir Next Condensed", "HelveticaNeue-CondensedBold", "Arial Narrow", "Roboto Condensed", sans-serif;
+    --body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg: #0E1412; --surface: #17201C; --stage: #121A16;
+    --ink: #E8EFEA; --mut: #93A39A; --line: #2A3630;
+    --accent: #38C08E; --accent-soft: #1D3129; --warn: #E0925C;
+    --fig: #DDE7E1; --figfar: #4F5F57; --iron: #38C08E; --prop: #3A473F; --cable: #5C6B63;
+    --skin: #9AA3AB; --skinfar: #4F585F; --mus-main: #FF5A3C; --mus-help: #F0A070;
+  } }
+  :root[data-theme="dark"] {
+    --bg: #0E1412; --surface: #17201C; --stage: #121A16;
+    --ink: #E8EFEA; --mut: #93A39A; --line: #2A3630;
+    --accent: #38C08E; --accent-soft: #1D3129; --warn: #E0925C;
+    --fig: #DDE7E1; --figfar: #4F5F57; --iron: #38C08E; --prop: #3A473F; --cable: #5C6B63;
+    --skin: #9AA3AB; --skinfar: #4F585F; --mus-main: #FF5A3C; --mus-help: #F0A070;
+  }
+  :root[data-theme="light"] {
+    --bg: #EEF1EF; --surface: #FFFFFF; --stage: #F3F7F4;
+    --ink: #17241F; --mut: #5A6B63; --line: #D8DFDA;
+    --accent: #0B7A55; --accent-soft: #E2F0EA; --warn: #B3541E;
+    --fig: #24322C; --figfar: #A7B6AD; --iron: #0B7A55; --prop: #C6D0C9; --cable: #8B9A92;
+    --skin: #B9C0C6; --skinfar: #DDE1E4; --mus-main: #E0452B; --mus-help: #F5A26F;
+  }
+  html { background: var(--bg); }
+  body { margin: 0; font-family: var(--body); color: var(--ink); background: var(--bg);
+         -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 16px 48px; }
+  .top { padding: 34px 0 14px; }
+  .eyebrow { font-family: var(--disp); text-transform: uppercase; letter-spacing: .14em;
+             font-size: 13px; font-weight: 600; color: var(--accent); margin: 0 0 6px; }
+  h1 { font-family: var(--disp); text-transform: uppercase; font-weight: 700;
+       font-size: clamp(34px, 6vw, 52px); letter-spacing: .02em; line-height: 1;
+       margin: 0 0 10px; text-wrap: balance; }
+  .intro { color: var(--mut); max-width: 62ch; line-height: 1.5; margin: 0; font-size: 15px; }
+  .tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; overflow-x: auto;
+          padding: 12px 0; background: color-mix(in srgb, var(--bg) 88%, transparent);
+          backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .tab { font-family: var(--disp); text-transform: uppercase; letter-spacing: .06em;
+         font-size: 15px; font-weight: 600; color: var(--mut); background: var(--surface);
+         border: 1px solid var(--line); border-radius: 999px; padding: 9px 18px;
+         cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+  .tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .day { display: none; }
+  .day.show { display: block; }
+  .dayhead { margin: 18px 0 14px; }
+  .dayhead h2 { font-family: var(--disp); text-transform: uppercase; font-weight: 700;
+                font-size: 26px; letter-spacing: .03em; margin: 0 0 4px; }
+  .dayhead p { color: var(--mut); margin: 0; font-size: 14px; }
+  .dayrow { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .reset { font-family: var(--disp); text-transform: uppercase; letter-spacing: .08em;
+           font-size: 11.5px; font-weight: 600; color: var(--mut); background: var(--surface);
+           border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px;
+           cursor: pointer; flex-shrink: 0; }
+  .reset:hover { color: var(--accent); border-color: var(--accent); }
+  .reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dayhead .warmup { margin-top: 8px; padding: 7px 12px; border-radius: 8px;
+                     background: var(--accent-soft); color: var(--accent);
+                     display: inline-block; font-size: 13.5px; font-weight: 500; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+          overflow: hidden; display: flex; flex-direction: column; }
+  .stage { background: var(--stage); border-bottom: 1px solid var(--line); position: relative; }
+  .views { position: absolute; top: 8px; right: 8px; display: flex; border: 1px solid var(--line);
+           border-radius: 999px; overflow: hidden; background: var(--surface); }
+  .vbtn { font-family: var(--disp); text-transform: uppercase; font-size: 11px;
+          letter-spacing: .08em; font-weight: 600; padding: 4px 10px; border: 0;
+          background: transparent; color: var(--mut); cursor: pointer; }
+  .vbtn.on { background: var(--accent); color: #fff; }
+  .vbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .stage svg { display: block; width: 100%; height: auto; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 2px 12px 9px;
+            font-size: 12.5px; color: var(--mut); line-height: 1.4; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+              margin-right: 6px; vertical-align: -1px; }
+  .legend .m i { background: var(--mus-main); } .legend .h i { background: var(--mus-help); }
+  .legend b { color: var(--ink); font-weight: 600; }
+  .cbody { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .titlerow { display: flex; align-items: center; gap: 10px; }
+  .num { font-family: var(--disp); font-weight: 700; font-size: 14px; color: var(--accent);
+         background: var(--accent-soft); border-radius: 999px; width: 26px; height: 26px;
+         display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+         font-variant-numeric: tabular-nums; }
+  h3 { font-family: var(--disp); text-transform: uppercase; font-weight: 700; font-size: 20px;
+       letter-spacing: .03em; margin: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; color: var(--mut);
+          border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .chip.strong { color: #fff; background: var(--accent); border-color: var(--accent);
+                 font-weight: 600; }
+  .chip.target { color: var(--accent); border-color: transparent; background: var(--accent-soft); }
+  .chip.rest { transition: background .2s, color .2s; }
+  .chip.rest.running { background: var(--ink); border-color: var(--ink); color: var(--bg);
+                       font-weight: 600; }
+  .chip.rest.done { background: var(--accent); border-color: var(--accent); color: #fff;
+                    font-weight: 700; }
+  /* Set ticks: big enough to hit with a sweaty thumb mid workout. */
+  .sets { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 2px; }
+  .setpill { width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0;
+             border: 1.5px solid var(--line); background: var(--surface); color: var(--mut);
+             font-family: var(--disp); font-size: 16px; font-weight: 700; cursor: pointer;
+             font-variant-numeric: tabular-nums; transition: background .15s, color .15s; }
+  .setpill:hover { border-color: var(--accent); color: var(--accent); }
+  .setpill.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .setpill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .card.complete { border-color: var(--accent); }
+  .card.complete .num { background: var(--accent); color: #fff; }
+  .label { font-family: var(--disp); text-transform: uppercase; letter-spacing: .12em;
+           font-size: 11.5px; font-weight: 600; color: var(--mut); margin: 4px 0 0; }
+  .label.warn { color: var(--warn); }
+  ol.cues, ul.mistakes { margin: 2px 0 0; padding-left: 20px; line-height: 1.5;
+                         font-size: 14.5px; }
+  ol.cues li::marker { color: var(--accent); font-weight: 700; }
+  ul.mistakes { color: var(--mut); }
+  ul.mistakes li::marker { color: var(--warn); }
+  .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border-top: 1px solid var(--line);
+          padding-top: 10px; margin-top: 2px; }
+  .meta p { margin: 2px 0 0; font-size: 13.5px; line-height: 1.4; }
+  .foot { color: var(--mut); font-size: 13.5px; text-align: center; margin-top: 34px; }
+  /* rig v5: shaded muscular body, worked-muscle colours, 3D diagonal camera */
+  .gap { fill: none; stroke: var(--stage); stroke-width: 1.6; stroke-linejoin: round; }
+  .skin { stroke: none; } .nose { fill: var(--skin); }
+  .sh-lit { stop-color: color-mix(in srgb, var(--skin) 62%, white); } .sh-mid { stop-color: var(--skin); }
+  .sh-dark { stop-color: color-mix(in srgb, var(--skin) 70%, black); }
+  .sh-lit.far { stop-color: color-mix(in srgb, var(--skinfar) 70%, white); } .sh-mid.far { stop-color: var(--skinfar); }
+  .sh-dark.far { stop-color: color-mix(in srgb, var(--skinfar) 82%, black); }
+  .mus { opacity: .92; } .mus.main { fill: var(--mus-main); } .mus.help { fill: var(--mus-help); }
+  .musg.far { opacity: .55; }
+  .iron { fill: var(--iron); }
+  .iron.faint { fill: var(--figfar); }
+  .barline { stroke: var(--fig); }
+  .cable { stroke: var(--cable); }
+  .prop { fill: var(--prop); stroke: var(--prop); }
+  .prop-top { fill: color-mix(in srgb, var(--prop) 70%, white); stroke: none; }
+  .floor { stroke: var(--line); } .floorp { fill: var(--line); opacity: .45; }
+  /* coaching overlay: live joint angle readout, joint arc, motion arrow */
+  .ovl-txt { font: 700 8px var(--disp); fill: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+  .ovl-arc { fill: none; stroke: var(--accent); stroke-width: 1.1; }
+  .ovl-arrow { fill: var(--accent); }
+  @media (prefers-reduced-motion: reduce) { .tab { transition: none; } }
+</style>
+<div class="wrap">
+  <header class="top">
+    <p class="eyebrow">Sample plan · 3 day split</p>
+    <h1>Workout Guide</h1>
+    <p class="intro">Push, pull and legs, each once a week. Every exercise shows the
+    coaching cues a trainer would give you, plus the movement itself.
+    Tap a set number as you finish it and the rest clock starts on its own.</p>
+  </header>
+  <div id="tabs" class="tabs" role="tablist" aria-label="Workout days"></div>
+  <main id="app"></main>
+  <footer class="foot">Form first. If a rep breaks form, the set is over. Sip water between sets.</footer>
+</div>
