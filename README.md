@@ -13,8 +13,8 @@ side, the front or a diagonal, with the muscles it works coloured on the body.
 ## What you get
 
 <table><tr>
-<td><img src="docs/guide-light-v5.png" alt="A generated guide in the light theme"></td>
-<td><img src="docs/guide-dark-v5.png" alt="The same guide in the dark theme"></td>
+<td><img src="docs/guide-light-v5.1.png" alt="A generated guide in the light theme"></td>
+<td><img src="docs/guide-dark-v5.1.png" alt="The same guide in the dark theme"></td>
 </tr></table>
 
 The screenshots use a made-up push, pull and legs plan.
@@ -29,7 +29,8 @@ Each exercise card carries:
 * The muscles the exercise works, coloured on the body (main muscles red, helpers light orange), with a legend.
 * Sets, reps and rest pulled straight from your plan.
 
-Tap a set number as you finish it and a rest timer starts by itself. Ticks survive a page reload,
+Tap a set number as you finish it and a rest timer starts by itself. Supersets rest only after the
+last exercise of the pair, and circuits count rounds instead of sets. Ticks survive a page reload,
 so you can lock your phone between sets. The whole page is one self contained file with no network
 calls, and it renders in light or dark theme.
 
@@ -128,6 +129,12 @@ form worth coaching.
 
 To author a genuinely new movement, read `references/animation-guide.md` and add an entry to `ANIMS`
 in `assets/rig.js`. Start from the closest existing family: press, pull, hinge or squat.
+
+The page itself is fixed and tested: `assets/page/head.html` and `assets/page/app.js`. Each guide
+only adds a small plan file. After changing the page, run the regression check, which builds a
+sample plan with every format (supersets, circuits, drop sets, percentage loads, all rest styles) and
+tests it in headless Chrome at desktop and phone widths. The commands are in
+`references/fixtures/README.md`.
 
 To regenerate the exercise library from upstream:
 

@@ -134,9 +134,14 @@ hand that holds it, so it layers like that hand.
 
 ## App-code sketch
 
-- `DAYS`: `[{ id, tab, title, sub, items: [[exKey, sets, rest], ...] }, ...]`
+The working app is `assets/page/app.js` (with `assets/page/head.html`); a
+plan supplies only `PLAN` and `DAYS` (see SKILL.md step 5). What it does
+with the rig, for when you need to change it:
+
 - Per card: one `<svg viewBox="0 0 200 152">` in a `.stage` with a
-  Side/Front/Diagonal segmented toggle and the muscle legend below it. On toggle: stop the old animator, empty the svg,
+  Side/Front/Diagonal switch in its own row above the drawing (an overlaid
+  switch covered bars and cables) and the muscle legend below it. On a switch:
+  stop the old animator, empty the svg,
   `makeAnimator(svg, def, view, { overlay: true })`, `still()`, then `start()`
   unless `prefers-reduced-motion`. IntersectionObserver stops off-screen
   animators.
@@ -144,7 +149,7 @@ hand that holds it, so it layers like that hand.
   picked, or set `focus: 'knee' | 'elbow' | 'hip' | 'shoulder'` on the entry),
   an arc on that joint in side view, and an arrow for the bar or hips that fades
   in pauses. Style hooks `.ovl-txt`, `.ovl-arc` (stroke, no fill), `.ovl-arrow`.
-- Style hooks (the full CSS block is in SKILL.md step 5): skin `--skin`,
+- Style hooks (all defined in `assets/page/head.html`; keep them if you restyle): skin `--skin`,
   `--skinfar`, shading stops `.sh-lit/.sh-mid/.sh-dark` (+`.far`), `.gap`
   (stroke = stage background), muscles `.mus.main`, `.mus.help`, `.musg.far`;
   equipment `.iron` (+`.faint`), `.barline`, `.cable`, `.prop`, `.prop-top`,

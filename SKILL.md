@@ -24,7 +24,7 @@ zoomed to the movement. The v4 motion layer makes it move like a person: a
 smooth path through the keys, a real rep rhythm (pause, steady lowering, quicker
 drive), torso, head and arms trailing the hips on springs, breathing timed to the
 lift, and planted feet. An optional coaching overlay shows the live angle of the
-working joint and an arrow for the direction of travel. 28 common movements already have
+working joint and an arrow for the direction of travel. 38 common movements already have
 tuned poses in the `ANIMS` library. Reuse them; only author new poses for
 exercises the library lacks (see `references/animation-guide.md`).
 
@@ -94,56 +94,53 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
    - In neither library: write cues in the same voice from scratch, and author a
      new pose entry per the animation guide.
 
-4. **Load the `artifact-design` skill** before writing any page code — it
-   calibrates palette/typography/layout. Athletic, utilitarian treatment:
-   this page is operated mid-workout on a phone, so big touch targets, high
-   contrast, both themes, sticky day tabs.
+4. **Keep the page design.** `assets/page/head.html` already carries an
+   athletic, utilitarian design made for use mid-workout on a phone: big touch
+   targets, high contrast, light and dark themes, sticky day tabs. If the user
+   asks for a different look, change only the CSS variables at the top of
+   `head.html`. Keep the button sizes and the rig's CSS hooks (listed in the
+   animation guide's app-code sketch).
 
-5. **Build the page.** Structure:
-   - Header: plan name, one-line schedule summary (which week runs what).
-   - Sticky tab bar: one tab per training day.
-   - Per exercise, a card: animation stage (SVG, the rig) with a
-     Side/Front/Diagonal camera toggle and a muscle legend under it
-     (`muscleLegend(def)` gives `{ main, help }` name lists; show a red swatch
-     "Main: ..." and a light orange one "Helpers: ..."), exercise number +
-     name, chips for sets × reps / rest / target muscles, "Coach says" numbered cues, "Watch out" mistakes,
-     breathing + tempo row.
-   - Respect `prefers-reduced-motion`: show a mid-rep still instead of looping.
-   - Pause off-screen animations with IntersectionObserver (rig returns
-     start/stop/still handles). Switching camera means: stop the old animator,
-     empty the `<svg>`, then `makeAnimator(svg, def, view, { overlay: true })` again
-     (`view` is `'side'`, `'front'` or `'diag'`).
-   - The rig draws with CSS classes, so `head.html` must carry this block
-     (adapt `--stage-bg`, `--fig`, `--figfar`, `--iron`, `--prop`, `--line`,
-     `--accent` to the page palette):
+5. **Build the page from `assets/page/`.** The page shell (`head.html`) and
+   the app (`app.js`) are tested on desktop, phone widths and a real phone.
+   Never rewrite them per plan. Write only a plan file, `plan.js`, using
+   `references/fixtures/format-stress-test.js` as the worked example:
 
-     ```css
-     :root { --skin:#b9c0c6; --skinfar:#dde1e4; --mus-main:#e0452b; --mus-help:#f5a26f; }
-     @media (prefers-color-scheme: dark) { :root { --skin:#9aa3ab; --skinfar:#4f585f; --mus-main:#ff5a3c; --mus-help:#f0a070; } }
-     .gap { fill:none; stroke:var(--stage-bg); stroke-width:1.6; stroke-linejoin:round; }   /* = stage background */
-     .skin { stroke:none; } .nose { fill:var(--skin); }
-     .sh-lit { stop-color:color-mix(in srgb, var(--skin) 62%, white); } .sh-mid { stop-color:var(--skin); }
-     .sh-dark { stop-color:color-mix(in srgb, var(--skin) 70%, black); }
-     .sh-lit.far { stop-color:color-mix(in srgb, var(--skinfar) 70%, white); } .sh-mid.far { stop-color:var(--skinfar); }
-     .sh-dark.far { stop-color:color-mix(in srgb, var(--skinfar) 82%, black); }
-     .mus { opacity:.92; } .mus.main { fill:var(--mus-main); } .mus.help { fill:var(--mus-help); } .musg.far { opacity:.55; }
-     .iron { fill:var(--iron); } .iron.faint { fill:var(--figfar); } .barline { stroke:var(--fig); } .cable { stroke:var(--figfar); }
-     .prop { fill:var(--prop); stroke:var(--prop); } .prop-top { fill:color-mix(in srgb, var(--prop) 70%, white); stroke:none; }
-     .floor { stroke:var(--line); } .floorp { fill:var(--line); opacity:.45; }
-     .ovl-txt { font:700 8px system-ui,sans-serif; fill:var(--accent); text-transform:uppercase; }
-     .ovl-arc { fill:none; stroke:var(--accent); stroke-width:1.1; } .ovl-arrow { fill:var(--accent); }
-     ```
+   ```js
+   const PLAN = { title, eyebrow, intro, foot, defRest: '60-90 s', storeKey: '<plan-name>-progress-v1' };
+   const DAYS = [{ id, tab, title, sub, warmup, items: [...] }];
+   ```
 
-   Assemble by concatenation so the rig is never retyped (SKILL_DIR is this
+   - `PLAN.title` is the plan name, `eyebrow` a short label ("Trainer plan ·
+     4 days a week"), `intro` the one-line schedule summary (which day runs
+     what, the default rest), `foot` a closing line. Add the library credit
+     to `foot` when cues came from `exercise-library.json`.
+   - `defRest` is the plan's "rest X unless written". Items without their own
+     rest use it. The timer reads `90 s`, `2 min` and ranges like `60-90 s`
+     (it counts the top of the range).
+   - An item is `{ ex, sets, rest, load, note, name, cues }`. `ex` is the
+     `EX` key; `name` and `cues` override it for this plan's variant (cable
+     fly on the `fly` entry, EZ-bar curl on `barbellcurl`). Groups, loads,
+     drop sets and AMRAP follow `references/plan-formats.md`.
+   - Exercises missing from `cue-data.js`: add `EX.<key> = { name, anim,
+     target, cues, mistakes, breath, tempo }` at the top of `plan.js`.
+   - Use a new `storeKey` per plan so two guides never share ticks.
+
+   What the app already does, so do not rebuild it: one tab per day, one card
+   per exercise with the animation, a Side/Front/Diagonal switch in its own
+   row above the drawing (never overlaid: it hid bars and cables), the
+   muscle legend, chips for sets, rest, load and target muscles, numbered
+   cues, mistakes, breathing and tempo, set ticks that start the rest timer
+   and survive a reload, a Clear ticks button per day, a still frame under
+   `prefers-reduced-motion`, and off-screen animations paused.
+
+   Assemble by concatenation so nothing is retyped (SKILL_DIR is this
    skill's directory):
 
    ```bash
-   cat head.html <(echo '<script>') "$SKILL_DIR/assets/rig.js" \
-       "$SKILL_DIR/assets/cue-data.js" app.js <(echo '</script>') > guide.html
+   cat "$SKILL_DIR/assets/page/head.html" <(echo '<script>') "$SKILL_DIR/assets/rig.js" \
+       "$SKILL_DIR/assets/cue-data.js" plan.js "$SKILL_DIR/assets/page/app.js" <(echo '</script>') > guide.html
    ```
-
-   `head.html` = title/styles/header/tab-nav/main containers; `app.js` = the
-   plan data (`DAYS`) + card rendering (see the guide's app-code sketch).
 
 6. **Verify before publishing.** Extract the script and run `node --check` on
    it. If a browser preview is available, open the page and sweep every pose of
@@ -152,6 +149,8 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
    has collapsed (the guide has the exact check). Then screenshot at least one
    card per tab in all three views: confirm the figure looks human and the loop is
    smooth. Fix pose values, not the renderer, when a movement looks wrong.
+   Tick one set on a plain card (its rest clock should start) and, if the
+   plan has one, on the last member of a superset (the group's clock starts).
 
 7. **Publish with the Artifact tool** (favicon 🏋️, keep it stable across
    updates). In the final message list any exercises that got approximated or
@@ -167,9 +166,10 @@ prose. Mistakes name the error a beginner actually makes. Tempo uses the
 ## Files
 
 - `assets/rig.js` — renderer, props/equipment, animator, `ANIMS` pose library. Inline into the artifact unchanged.
-- `assets/cue-data.js` — `EX` coaching-content map for the same movements. Inline, then extend for plan-specific exercises.
+- `assets/cue-data.js` — `EX` coaching-content map for the same movements. Inline, then extend for plan-specific exercises in `plan.js`.
+- `assets/page/head.html`, `assets/page/app.js` — the tested page shell and app (tabs, cards, camera switch, set ticks, rest timer, supersets and circuits). Inline unchanged; all plan content goes in `plan.js`.
 - `assets/exercise-library.json` — `{aliases, exercises}`; 1,324 exercises with name, target, secondary_muscles, equipment, English `steps`, a pre-computed `anim`, and `no_form`. **Look-up only — never inline it into the page**, it is ~850 KB. Derived from `hasaneyldrm/exercises-dataset` (MIT, `exercise-library.LICENSE.txt`); all media fields were stripped at build time because those GIFs are paid Gym Visual assets. When cues come from it, credit it in the artifact footer: "Exercise reference data from hasaneyldrm/exercises-dataset (MIT)."
 - `assets/build_library.py` — regenerates the library from the upstream repo; edit the `RULES` table here when a name maps to the wrong animation.
 - `references/animation-guide.md` — pose conventions, geometry constants, recipe + worked example for authoring a new exercise, app-code sketch. Read when an exercise is missing from `ANIMS` or a pose needs fixing.
 - `references/plan-formats.md` — data model and rendering for supersets, circuits, drop sets, percentage/RPE loading and AMRAP, plus the ingest checklist for spotting them. Read whenever the plan is not plain straight sets.
-- `references/fixtures/` — a synthetic plan covering all of those structures, with the expected output written down. Re-render it after any renderer or model change.
+- `references/fixtures/` — a synthetic plan file covering all of those structures and every rest format, with the expected behaviour written down. Re-render it after any change to `assets/page/`, the renderer or the plan model.

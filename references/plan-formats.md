@@ -49,24 +49,28 @@ Rules that keep this honest:
 
 ## Rendering
 
-```js
-function renderItem(entry, grid, n) {
-  if (!entry.group) return card(entry, grid, n);        // normal path
-  const box = document.createElement('div');
-  box.className = 'group ' + entry.group;
-  box.innerHTML = '<div class="grouphead"><span class="gtag">' +
-    (entry.group === 'circuit' ? 'Circuit' : 'Superset') + ' ' + esc(entry.label) + '</span>' +
-    (entry.rounds ? '<span class="chip strong">' + entry.rounds + ' rounds</span>' : '') +
-    (entry.rest ? '<span class="chip">Rest ' + esc(entry.rest) + '</span>' : '') +
-    (entry.note ? '<p class="gnote">' + esc(entry.note) + '</p>' : '') + '</div>';
-  const inner = document.createElement('div');
-  inner.className = 'grid';
-  box.appendChild(inner);
-  grid.appendChild(box);
-  entry.items.forEach((m, k) => card(m, inner, n + '.' + (k + 1), /* hideRest */ true));
-  return entry.items.length;
-}
-```
+`assets/page/app.js` renders all of this; a plan only supplies the data. A
+group becomes one banded block (`.group.superset` or `.group.circuit`) with a
+header strip carrying its tag, rounds, rest chip and note, and its members
+render as normal cards inside it.
+
+## Set ticks and the rest timer
+
+These rules were checked on a real phone. Keep them if you ever change the app.
+
+- A plain card has one pill per set. Ticking a set starts that card's rest:
+  the item's `rest`, else `PLAN.defRest`.
+- **Superset:** every member keeps its own set pills, but only the LAST
+  member's ticks start the rest, on the group header. Ticking A1 starts
+  nothing, because you go straight to A2.
+- **Circuit:** members get no set pills. The group header has one pill per
+  round, and each round tick starts the group rest.
+- One clock at a time: starting a rest cancels any other running clock, and
+  un-ticking a set on the card or group that owns the clock stops it.
+- Rest text is parsed as minutes or seconds: `2 min` is 120 s, `1.5 min` 90,
+  `90 s` or `90 sec` 90, `1:30` 90, and a range like `60-90 s` counts the top
+  of the range (90). Text with no number (for example "as needed") shows the
+  chip and starts no clock.
 
 Numbering: a superset's members are `3.1`, `3.2` under group 3. The set-tracker
 storage key must use that same path (`dayId:3.1`) so ticks stay stable if the
