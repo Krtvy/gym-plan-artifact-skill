@@ -16,9 +16,12 @@ is slow and produces janky stick figures. This skill bundles a 3D forward-kinema
 rig (`assets/rig.js`): an anatomically proportioned human drawn as a **filled
 silhouette** (tapered limbs, waist-to-shoulder torso taper, hands and feet — never
 stroked lines), plus drawn equipment (bench, bar, cables, machines) and an animator
-that interpolates between named pose keyframes. It renders from two cameras —
-**side** and **front** — and reps use asymmetric tempo (slow eccentric, faster
-concentric) so motion reads as real lifting. 28 common movements already have
+that moves between named pose keyframes. It renders from two cameras —
+**side** and **front**. The v4 motion layer makes it move like a person: a
+smooth path through the keys, a real rep rhythm (pause, steady lowering, quicker
+drive), torso, head and arms trailing the hips on springs, breathing timed to the
+lift, and planted feet. An optional coaching overlay shows the live angle of the
+working joint and an arrow for the direction of travel. 28 common movements already have
 tuned poses in the `ANIMS` library. Reuse them; only author new poses for
 exercises the library lacks (see `references/animation-guide.md`).
 
@@ -103,7 +106,7 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
    - Respect `prefers-reduced-motion`: show a mid-rep still instead of looping.
    - Pause off-screen animations with IntersectionObserver (rig returns
      start/stop/still handles). Switching camera means: stop the old animator,
-     empty the `<svg>`, then `makeAnimator(svg, def, view)` again.
+     empty the `<svg>`, then `makeAnimator(svg, def, view, { overlay: true })` again.
 
    Assemble by concatenation so the rig is never retyped (SKILL_DIR is this
    skill's directory):

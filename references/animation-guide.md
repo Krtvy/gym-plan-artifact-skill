@@ -106,14 +106,37 @@ Static props, drawn behind the figure, each with a per-camera form:
 - `DAYS`: `[{ id, tab, title, sub, items: [[exKey, sets, rest], ...] }, ...]`
 - Per card: one `<svg viewBox="0 0 200 152">` in a `.stage` with a Side/Front
   segmented toggle. On toggle: stop the old animator, empty the svg,
-  `makeAnimator(svg, def, view)`, `still()`, then `start()` unless
-  `prefers-reduced-motion`. IntersectionObserver stops off-screen animators.
+  `makeAnimator(svg, def, view, { overlay: true })`, `still()`, then `start()`
+  unless `prefers-reduced-motion`. IntersectionObserver stops off-screen
+  animators.
+- Overlay (v4): a corner readout of the working joint's true 3D angle (auto
+  picked, or set `focus: 'knee' | 'elbow' | 'hip' | 'shoulder'` on the entry),
+  an arc on that joint in side view, and an arrow for the bar or hips that fades
+  in pauses. Style hooks `.ovl-txt`, `.ovl-arc` (stroke, no fill), `.ovl-arrow`.
 - Style hooks: `.fig.near`, `.fig.far`, `.fig.head` (all **filled**, set
   `.fig { stroke: none }`), plus `.iron` (+`.faint`), `.barline`, `.cable`,
   `.prop`, `.floor` for equipment. Side view fills far limbs in a muted tint
   for depth; the symmetric cameras use one fill for both sides.
 
+## Motion layer (v4)
+
+`makeMotion(ex)` turns the key poses into motion; the pose library is unchanged
+by it. Tuning lives in `MOTION` at the top of that section: spring speed and
+damping per joint group, the pause lengths, the cruise ramp of the slow pass,
+breathing depth. Feet are planted automatically when every key pose agrees on
+the ankle; `plant: true` forces it, but only where nudging the hips keeps the
+body balanced over the feet (fine for squats, wrong for rdl and kbswing, whose
+key poses skate the feet and need re-solving instead).
+
+When a pose needs fixing, solve it rather than eyeballing it:
+`references/tools/solve-poses-step1.js` and `step2.js` show the pattern (fixed
+grip or planted feet as constraints, measured joint angles as targets).
+
 ## Verifying
+
+`node references/tools/motion-check.js .` runs every animation through the
+motion layer and fails on NaN joints, floor sinking, frame jumps or skating
+planted feet. Then, in the browser:
 
 `node --check` the assembled script, then run this in the preview console — it
 catches floor clipping, off-canvas limbs, and collapsed projections across the
