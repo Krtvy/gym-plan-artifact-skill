@@ -106,8 +106,9 @@ function propShapes(p) {
   const B = (x0, x1, y0, y1, z0, z1) => ({ box: [x0, x1, y0, y1, z0, z1] });
   const L = (a, b, w, fit = true) => ({ line: [a, b, w], fit });
   switch (p.t) {
-    case 'bench': return [...[p.x + 9, p.x + p.w - 9].flatMap(x => [-11, 11].map(z => L([x, p.y + 6, z], [x, FLOOR, z], 3.5))),
-      B(p.x, p.x + p.w, p.y, p.y + 7, -16, 16)];
+    case 'bench': { const c = p.z || 0;
+      return [...[p.x + 9, p.x + p.w - 9].flatMap(x => [c - 11, c + 11].map(z => L([x, p.y + 6, z], [x, FLOOR, z], 3.5))),
+        B(p.x, p.x + p.w, p.y, p.y + 7, c - 16, c + 16)]; }
     case 'seat': { const s = [L([p.x, p.y + 5, 0], [p.x, FLOOR, 0], 5), B(p.x - 16, p.x + 16, p.y, p.y + 6, -14, 14)];
       if (p.back != null) { const a = [p.x - 13, p.y + 2], e = at3([a[0], a[1], 0], 180 - p.back, 0, 40);
         s.push({ quad: [[a[0], a[1], -15], [a[0], a[1], 15], [e[0], e[1], 15], [e[0], e[1], -15]] }); }
@@ -117,12 +118,25 @@ function propShapes(p) {
     case 'pullbar': return [L([90, -30, -34], [90, p.y, -34], 3, false), L([90, -30, 34], [90, p.y, 34], 3, false),
       L([90, p.y, -40], [90, p.y, 40], 3.5)];
     case 'mat': return [B(p.x, p.x + p.w, FLOOR - 2.5, FLOOR + 1, -18, 18)];
+    case 'curlbench': { const q = p.pts, s = [];
+      for (let i = 0; i + 1 < q.length; i++) { const [a, b] = [q[i], q[i + 1]];
+        s.push({ quad: [[a[0], a[1], -16], [b[0], b[1], -16], [b[0], b[1], 16], [a[0], a[1], 16]] },
+          { quad: [[a[0], a[1], 16], [b[0], b[1], 16], [b[0], b[1] + 7, 16], [a[0], a[1] + 7, 16]] }); }
+      for (const x of [q[0][0] + 6, q[q.length - 1][0] - 6]) for (const z of [-11, 11]) {
+        const y = curlY(q, x); s.push(L([x, y + 6, z], [x, FLOOR, z], 3.5)); }
+      return s; }
     case 'frame': return [L([p.x, 58, -30], [p.x, FLOOR, -30], 4), L([p.x, 58, 30], [p.x, FLOOR, 30], 4),
       L([p.x, 58, -30], [p.x, 58, 30], 4)];
     case 'dipbar': return [-16, 16].flatMap(z => [L([70, p.y, z], [70, FLOOR, z], 3.5), L([120, p.y, z], [120, FLOOR, z], 3.5),
       L([62, p.y, z], [128, p.y, z], 3.5)]);
   }
   return [];
+}
+/* top-surface height of a curlbench polyline at x */
+function curlY(q, x) {
+  for (let i = 0; i + 1 < q.length; i++) { const [a, b] = [q[i], q[i + 1]];
+    if ((x - a[0]) * (x - b[0]) <= 0) return a[1] + (b[1] - a[1]) * (x - a[0]) / ((b[0] - a[0]) || 1); }
+  return q[0][1];
 }
 const boxCorners = b => [0, 1].flatMap(i => [2, 3].flatMap(k => [4, 5].map(m => [b[i], b[k], b[m]])));
 function hull2(pts) {                       // convex hull, monotone chain
@@ -164,11 +178,20 @@ function drawProps(svg, props, mode, bodyDepth, cx) {
       if (mode !== 'over') svgEl(svg, 'line', { class: 'floor', x1: 8, y1: FLOOR + 1.5, x2: 192, y2: FLOOR + 1.5,
         'stroke-width': 2.5, 'stroke-linecap': 'round' });
     } else if (p.t === 'bench') {
-      if (mode === 'over') rect(p.x, 63, p.w, 26, 6);
-      else if (mode === 'front') { rect(C - 16, p.y, 32, 7, 3);
-        ln(C - 11, p.y + 6, C - 11, FLOOR, 4); ln(C + 11, p.y + 6, C + 11, FLOOR, 4); }
+      const c = p.z || 0, cf = projFor('front')([0, 0, c])[0];
+      if (mode === 'over') rect(p.x, 63 - c, p.w, 26, 6);
+      else if (mode === 'front') { rect(cf - 16, p.y, 32, 7, 3);
+        ln(cf - 11, p.y + 6, cf - 11, FLOOR, 4); ln(cf + 11, p.y + 6, cf + 11, FLOOR, 4); }
       else { rect(p.x, p.y, p.w, 7, 3);
         ln(p.x + 9, p.y + 6, p.x + 9, FLOOR, 4); ln(p.x + p.w - 9, p.y + 6, p.x + p.w - 9, FLOOR, 4); }
+    } else if (p.t === 'curlbench') {
+      const q = p.pts, x0 = Math.min(...q.map(v => v[0])), x1 = Math.max(...q.map(v => v[0])), top = Math.min(...q.map(v => v[1]));
+      if (mode === 'over') rect(x0, 63, x1 - x0, 26, 6);
+      else if (mode === 'front') { rect(C - 16, top, 32, 7, 3);
+        ln(C - 11, top + 6, C - 11, FLOOR, 4); ln(C + 11, top + 6, C + 11, FLOOR, 4); }
+      else { svgEl(svg, 'polygon', { class: 'prop', 'stroke-linejoin': 'round',
+          points: q.concat(q.slice().reverse().map(v => [v[0], v[1] + 7])).map(v => v[0].toFixed(1) + ',' + v[1].toFixed(1)).join(' ') });
+        for (const x of [x0 + 6, x1 - 6]) ln(x, curlY(q, x) + 6, x, FLOOR, 4); }
     } else if (p.t === 'seat') {
       if (mode === 'over') rect(p.x - 10, 64, 20, 24, 4);
       else if (mode === 'front') { if (p.back != null) rect(C - 15, p.y - 36, 30, 36, 5);
@@ -205,6 +228,21 @@ function drawProps(svg, props, mode, bodyDepth, cx) {
 }
 
 /* Moving equipment, drawn after the figure so it reads on top. */
+/* Where a body-borne bar sits (3D, z = 0), or null for a bar in the hands.
+   'sh' / 'hip': fixed offsets (dx, dy) from the shoulder or hip centre.
+   'back': the high-bar position on the upper traps, which tilts with the
+   torso: `back` units behind the shoulder line, `up` units along the spine. */
+function barAnchor(j, w) {
+  if (!w || !w.at) return null;
+  if (w.at === 'back') {
+    const ux0 = j.shM[0] - j.hipM[0], uy0 = j.shM[1] - j.hipM[1], L = Math.hypot(ux0, uy0) || 1;
+    const ux = ux0 / L, uy = uy0 / L, nx = uy, ny = -ux;          // n points out of the back
+    const b = w.back != null ? w.back : 6.5, u = w.up != null ? w.up : 0.5;
+    return [j.shM[0] + nx * b + ux * u, j.shM[1] + ny * b + uy * u, 0];
+  }
+  const a = w.at === 'sh' ? j.shM : w.at === 'hip' ? j.hipM : null;
+  return a ? [a[0] + (w.dx || 0), a[1] + (w.dy || 0), 0] : null;
+}
 /* Weights in the diagonal camera are real 3D objects: the bar runs between
    the hands (or across the shoulders), plates are seen at an angle
    (ellipses). Each piece is drawn inside the arm group of the hand that
@@ -227,12 +265,12 @@ function makeWeight3(svg, w, mode, back, arms) {
     return j => { for (const [k, e] of items) putE(e, j[k]); };
   }
   if (w.t === 'bar') {
-    const parts = [lin('barline', 3.5, far), lin('barline', 3.5, w.at === 'sh' ? back : svg), lin('barline', 3.5, near)],
+    const parts = [lin('barline', 3.5, far), lin('barline', 3.5, w.at === 'sh' || w.at === 'back' ? back : svg), lin('barline', 3.5, near)],
       plates = [ell('iron', 7.2, near), ell('iron', 7.2, far)];
     return j => {
       let pN, pF;
-      const anchor = w.at === 'sh' ? j.shM : w.at === 'hip' ? j.hipM : null;
-      if (anchor) { const c = [anchor[0] + (w.dx || 0), anchor[1] + (w.dy || 0), 0]; pN = [c[0], c[1], 26]; pF = [c[0], c[1], -26]; }
+      const c = barAnchor(j, w);
+      if (c) { pN = [c[0], c[1], 26]; pF = [c[0], c[1], -26]; }
       else { const d = [0, 1, 2].map(i => j.nh[i] - j.fh[i]), m = Math.hypot(...d) || 1, u = d.map(v => v / m);
         pN = add(j.nh, u, 7); pF = add(j.fh, u, -7); }
       const q1 = [0, 1, 2].map(i => pF[i] + (pN[i] - pF[i]) / 3), q2 = [0, 1, 2].map(i => pF[i] + (pN[i] - pF[i]) * 2 / 3);
@@ -247,11 +285,18 @@ function makeWeight3(svg, w, mode, back, arms) {
   }
   if (w.t === 'sled') {
     const s = svgEl(svg, 'polygon', { class: 'prop' });
-    return j => { const m = mid(j.nf, j.ff), c = [m[0] + 2, m[1] - 1, 0];
-      const P = [[-8, -14, -18], [8, 14, -18], [8, 14, 18], [-8, -14, 18]].map(o => proj([c[0] + o[0], c[1] + o[1], o[2]]));
+    return j => { const { c, u } = sledPlate(j);
+      const P = [[-15, -18], [15, -18], [15, 18], [-15, 18]].map(o => proj([c[0] + u[0] * o[0], c[1] + u[1] * o[0], o[1]]));
       s.setAttribute('points', P.map(q => f1(q[0]) + ',' + f1(q[1])).join(' ')); };
   }
   return null;
+}
+/* Leg press plate: flat against the soles. c = centre, u = along the sole. */
+function sledPlate(j) {
+  const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+  const a = mid(j.na, j.fan), t = mid(j.nf, j.ff), dx = t[0] - a[0], dy = t[1] - a[1], L = Math.hypot(dx, dy) || 1;
+  const u = [dx / L, dy / L], n = [-u[1], u[0]];          // n: out of the sole
+  return { c: [(a[0] + t[0]) / 2 + n[0] * 3, (a[1] + t[1]) / 2 + n[1] * 3, 0], u };
 }
 function makeWeight(svg, w, mode, back, arms) {
   if (!w) return null;
@@ -274,10 +319,9 @@ function makeWeight(svg, w, mode, back, arms) {
     const put2 = (e, c) => { e.setAttribute('cx', c[0].toFixed(1)); e.setAttribute('cy', c[1].toFixed(1)); };
     return j => {
       let a, b;
-      const anchor = w.at === 'sh' ? j.shM : w.at === 'hip' ? j.hipM : null;
+      const anchor = barAnchor(j, w);
       if (flat) {
-        if (anchor) { const s = proj(anchor), dy = mode === 'front' ? (w.dy || 0) : 0;
-          a = [s[0] - 26, s[1] + dy]; b = [s[0] + 26, s[1] + dy]; }
+        if (anchor) { const s = proj(anchor); a = [s[0] - 26, s[1]]; b = [s[0] + 26, s[1]]; }
         else { const n = proj(j.nh), f = proj(j.fh);
           const dx = f[0] - n[0], dy = f[1] - n[1], m = Math.hypot(dx, dy) || 1;
           const ux = dx / m * 7, uy = dy / m * 7;
@@ -285,7 +329,7 @@ function makeWeight(svg, w, mode, back, arms) {
       } else {
         /* Side camera: the bar points straight at the viewer, so the near
            plate hides the far one. One plate, the bar end as its hub. */
-        const c = anchor ? [anchor[0] + (w.dx || 0), anchor[1] + (w.dy || 0)] : proj(j.nh);
+        const c = anchor ? proj(anchor) : proj(j.nh);
         put2(p1, c); put2(hub, c); return;
       }
       seg2(bar, a, b);
@@ -305,10 +349,10 @@ function makeWeight(svg, w, mode, back, arms) {
   if (w.t === 'sled') {
     const s = lin('barline', 5);
     return j => {
-      const n = proj(j.nf), f = proj(j.ff), m = [(n[0] + f[0]) / 2 + 2, (n[1] + f[1]) / 2 - 1];
+      const { c, u } = sledPlate(j), m = proj(c);
       if (mode === 'over') seg2(s, [m[0], 76 - 16], [m[0], 76 + 16]);
       else if (mode === 'front') seg2(s, [m[0] - 18, m[1]], [m[0] + 18, m[1]]);
-      else seg2(s, [m[0] - 8, m[1] - 14], [m[0] + 8, m[1] + 14]);
+      else seg2(s, [c[0] - u[0] * 15, c[1] - u[1] * 15], [c[0] + u[0] * 15, c[1] + u[1] * 15]);
     };
   }
   if (w.t === 'pad') { const a = circ('iron', 3.5); return j => put(a, j.na); }
@@ -501,7 +545,7 @@ function makeOverlay(svg, ex, mode) {
   /* No arrow from overhead: there the bar travels toward the camera and the
      arrow would only show a misleading sideways drift. */
   const pick = ex.cyclic || mode === 'over' ? null
-    : ex.weight ? (ex.weight.at === 'sh' ? j => j.shM : ex.weight.at === 'hip' ? j => j.hipM : j => j.nh)
+    : ex.weight ? (ex.weight.at ? j => barAnchor(j, ex.weight) : j => j.nh)
     : (() => { const h = ex.poses.map(p => fk3(p).hipM);
         const span = Math.max(...h.map(q => Math.hypot(q[0] - h[0][0], q[1] - h[0][1])));
         return span > 5 ? j => j.hipM : j => j.nh; })();
@@ -558,7 +602,10 @@ function makeOverlay(svg, ex, mode) {
    gait angles (Perry), bench bottom elbow and touch point (van den Tillaar &
    Ettema; Starting Strength). v5 re-solved rdl and kbswing (planted feet,
    balance over mid-foot, bar or bell path; references/tools/solve-rdl.js,
-   solve-kbswing.js). Other entries are the v3 hand-tuned poses. ---- */
+   solve-kbswing.js). Every other entry was then re-solved from research
+   targets plus balance physics, one solver per family in references/tools/
+   (solve-legs-standing, solve-leg-machines, solve-presses, solve-pulls,
+   solve-arms, solve-core, solve-extras); each file lists its sources. ---- */
 const ANIMS = {
   walk: { dur: 1200, cyclic: true, props: [{ t: 'tread' }], poses: [
     P({ x: 88, y: 92.7, t: 5, ht: -2, nl1: 21.4, nl2: 17.4, nf: 104, fl1: -16.1, fl2: -48.1, ff: 48, na1: -13, na2: 1, fa1: 17, fa2: 51 }),
@@ -570,19 +617,15 @@ const ANIMS = {
     P({ x: 88, y: 90.3, t: 5, ht: -2, nl1: 18, nl2: -44, nf: 62, fl1: -2.5, fl2: -9.5, ff: 90, na1: 2, na2: 26, fa1: 2, fa2: 26 }),
     P({ x: 88, y: 90.1, t: 5, ht: -2, nl1: 25, nl2: 5, nf: 98, fl1: -15.5, fl2: -21.5, ff: 74, na1: -8.6, na2: 8.3, fa1: 12.6, fa2: 43.7 }) ] },
 
-  squat: { dur: 2100, asym: 0.58, plant: true, poses: [
-    P({ t: 6, na1: 80, na2: 83, naA: 6, fa1: 77, fa2: 80, faA: -6 }),
-    P({ x: 86, y: 98, t: 18, na1: 80, na2: 83, naA: 6, fa1: 77, fa2: 80, faA: -6,
-        nl1: 42, nl2: -14, fl1: 40, fl2: -12, nlA: 12, flA: -12 }),
-    P({ x: 80, y: 117, t: 34, na1: 80, na2: 83, naA: 6, fa1: 77, fa2: 80, faA: -6,
-        nl1: 85, nl2: -32, fl1: 83, fl2: -30, nlA: 18, flA: -18, nf: 95, ff: 95 }) ] },
+  squat: { focus: 'knee', dur: 2100, asym: 0.58, plant: true, poses: [
+    P({ x: 89.5, y: 90.3, t: 6.5, ht: -1.9, na1: 85, na2: 88, naA: 6, fa1: 85, fa2: 88, faA: -6, nl1: 4, nl2: -2, nlA: 15, fl1: 4, fl2: -2, flA: -15, nf: 90, ff: 90 }),
+    P({ x: 78.9, y: 98.7, t: 39, ht: -11.7, na1: 85, na2: 88, naA: 6, fa1: 85, fa2: 88, faA: -6, nl1: 45, nl2: -16, nlA: 15, fl1: 45, fl2: -16, flA: -15, nf: 90, ff: 90 }),
+    P({ x: 76.5, y: 119.3, t: 45.5, ht: -13.7, na1: 85, na2: 88, naA: 6, fa1: 85, fa2: 88, faA: -6, nl1: 90, nl2: -30, nlA: 15, fl1: 90, fl2: -30, flA: -15, nf: 90, ff: 90 }) ] },
 
-  backsquat: { dur: 2300, asym: 0.58, plant: true, weight: { t: 'bar', at: 'sh', dy: -4 }, poses: [
-    P({ t: 6, na1: -35, na2: -155, naA: -40, fa1: -38, fa2: -158, faA: 40 }),
-    P({ x: 86, y: 98, t: 18, na1: -35, na2: -155, naA: -40, fa1: -38, fa2: -158, faA: 40,
-        nl1: 42, nl2: -14, fl1: 40, fl2: -12, nlA: 12, flA: -12 }),
-    P({ x: 80, y: 117, t: 34, na1: -35, na2: -155, naA: -40, fa1: -38, fa2: -158, faA: 40,
-        nl1: 85, nl2: -32, fl1: 83, fl2: -30, nlA: 18, flA: -18, nf: 95, ff: 95 }) ] },
+  backsquat: { focus: 'knee', dur: 2300, asym: 0.58, plant: true, weight: { t: 'bar', at: 'back' }, poses: [
+    P({ x: 89.5, y: 90.3, t: 13, ht: -3.9, na1: -37.1, na2: 173.8, naA: -52.1, fa1: -37.1, fa2: 173.8, faA: 52.1, nl1: 4, nl2: -2, nlA: 15, fl1: 4, fl2: -2, flA: -15, nf: 90, ff: 90 }),
+    P({ x: 78.9, y: 98.7, t: 37.5, ht: -11.3, na1: -51.2, na2: 159.8, naA: -58.8, fa1: -51.2, fa2: 159.8, faA: 58.8, nl1: 45, nl2: -16, nlA: 15, fl1: 45, fl2: -16, flA: -15, nf: 90, ff: 90 }),
+    P({ x: 76.5, y: 119.3, t: 42.5, ht: -12.8, na1: -53.7, na2: 157.2, naA: -60.9, fa1: -53.7, fa2: 157.2, faA: 60.9, nl1: 90, nl2: -30, nlA: 15, fl1: 90, fl2: -30, flA: -15, nf: 90, ff: 90 }) ] },
 
   benchpress: { dur: 1900, asym: 0.6, lying: true, props: [{ t: 'bench', x: 50, w: 80, y: 116 }],
     weight: { t: 'bar' }, poses: [
@@ -602,104 +645,100 @@ const ANIMS = {
     P({ x: 96, y: 112, t: -88, ht: 8,
         na1: -68, na2: -186, naA: -125, fa1: -68, fa2: -186, faA: 125, nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }) ] },
 
-  inclinepress: { dur: 1800, asym: 0.45, props: [{ t: 'seat', x: 96, y: 108, back: -48 }],
+  inclinepress: { focus: 'elbow', dur: 1800, asym: 0.45, props: [{ t: 'seat', x: 96, y: 108, back: -60 }],
     weight: { t: 'db' }, poses: [
-    P({ x: 96, y: 104, t: -42, na1: -40, na2: -140, naA: -60, fa1: -38, fa2: -138, faA: 60,
-        nl1: 70, nl2: 25, fl1: 66, fl2: 28, nlA: 10, flA: -10 }),
-    P({ x: 96, y: 104, t: -42, na1: -158, na2: -163, naA: -12, fa1: -156, fa2: -161, faA: 12,
-        nl1: 70, nl2: 25, fl1: 66, fl2: 28, nlA: 10, flA: -10 }) ] },
+    P({ x: 96, y: 104, t: -60, ht: 10, na1: 62.2, na2: -180, naA: 71, fa1: 62.2, fa2: -180, faA: -71, nl1: 70, nl2: 25, nlA: 10, fl1: 66, fl2: 28, flA: -10, nf: 100, ff: 100 }),
+    P({ x: 96, y: 104, t: -60, ht: 10, na1: 114.4, na2: -145.8, naA: 65.3, fa1: 114.4, fa2: -145.8, faA: -65.3, nl1: 70, nl2: 25, nlA: 10, fl1: 66, fl2: 28, flA: -10, nf: 100, ff: 100 }),
+    P({ x: 96, y: 104, t: -60, ht: 10, na1: 190.2, na2: -184.2, naA: 116.6, fa1: 190.2, fa2: -184.2, faA: -116.6, nl1: 70, nl2: 25, nlA: 10, fl1: 66, fl2: 28, flA: -10, nf: 100, ff: 100 }) ] },
 
-  chestpress: { dur: 1600, asym: 0.42, props: [{ t: 'seat', x: 86, y: 108, back: -6 }, { t: 'frame', x: 134 }],
+  chestpress: { focus: 'elbow', dur: 1600, asym: 0.42, props: [{ t: 'seat', x: 86, y: 108, back: -6 }, { t: 'frame', x: 134 }],
     weight: { t: 'db' }, poses: [
-    P({ x: 86, y: 104, t: -4, na1: 38, na2: 100, naA: 35, fa1: 34, fa2: 96, faA: -35,
-        nl1: 75, nl2: 10, fl1: 71, fl2: 13, nlA: 10, flA: -10 }),
-    P({ x: 86, y: 104, t: -4, na1: 86, na2: 89, naA: 12, fa1: 82, fa2: 85, faA: -12,
-        nl1: 75, nl2: 10, fl1: 71, fl2: 13, nlA: 10, flA: -10 }) ] },
+    P({ x: 86, y: 104, t: -8, ht: 2, na1: 2.7, na2: 136.1, naA: 48.2, fa1: 2.7, fa2: 136.1, faA: -48.2, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98 }),
+    P({ x: 86, y: 104, t: -8, ht: 2, na1: 28.9, na2: 125.7, naA: 19.2, fa1: 28.9, fa2: 125.7, faA: -19.2, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98 }),
+    P({ x: 86, y: 104, t: -8, ht: 2, na1: 72.5, na2: 86.9, naA: 3.1, fa1: 72.5, fa2: 86.9, faA: -3.1, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98 }) ] },
 
-  latpulldown: { dur: 1800, asym: 0.45, props: [{ t: 'seat', x: 86, y: 108 }],
-    weight: { t: 'cable', a: [118, 4] }, poses: [
-    P({ x: 86, y: 104, t: -8, na1: 168, na2: 172, naA: 45, fa1: 164, fa2: 168, faA: -45,
-        nl1: 75, nl2: 10, fl1: 71, fl2: 13, nlA: 10, flA: -10 }),
-    P({ x: 86, y: 104, t: -14, na1: -12, na2: 152, naA: 45, fa1: -16, fa2: 148, faA: -45,
-        nl1: 75, nl2: 10, fl1: 71, fl2: 13, nlA: 10, flA: -10 }) ] },
+  latpulldown: { focus: 'elbow', dur: 1800, asym: 0.45, props: [{ t: 'seat', x: 86, y: 108 }],
+    weight: { t: 'cable', a: [86.4, 4] }, poses: [
+    P({ x: 86, y: 104, t: -8, ht: -4, na1: 156.6, na2: 171, naA: 68.2, fa1: 156.6, fa2: 171, faA: -68.2, nl1: 75, nl2: 10, nlA: 10, fl1: 71, fl2: 13, flA: -10, nf: 100, ff: 100 }),
+    P({ x: 86, y: 104, t: -13, ht: 0, na1: 98.6, na2: 208.3, naA: 62.9, fa1: 98.6, fa2: 208.3, faA: -62.9, nl1: 75, nl2: 10, nlA: 10, fl1: 71, fl2: 13, flA: -10, nf: 100, ff: 100 }),
+    P({ x: 86, y: 104, t: -18, ht: 4, na1: 36, na2: 180, naA: 58.3, fa1: 36, fa2: 180, faA: -58.3, nl1: 75, nl2: 10, nlA: 10, fl1: 71, fl2: 13, flA: -10, nf: 100, ff: 100 }) ] },
 
-  shoulderpress: { dur: 1600, asym: 0.45, weight: { t: 'db' }, poses: [
-    P({ t: 2, na1: 25, na2: 172, naA: 55, fa1: 21, fa2: 168, faA: -55 }),
-    P({ t: -2, na1: 172, na2: 176, naA: 25, fa1: 168, fa2: 172, faA: -25 }) ] },
+  shoulderpress: { plant: true, focus: 'elbow', dur: 1600, asym: 0.45, weight: { t: 'db' }, poses: [
+    P({ x: 91.3, y: 90.2, t: 0.5, ht: 0, na1: 81.4, na2: 180, naA: 59.6, fa1: 81.4, fa2: 180, faA: -59.6, nl1: 0, nl2: -2, nlA: 4, fl1: 0, fl2: -2, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 91.9, y: 90.2, t: 0.5, ht: 0, na1: 120.5, na2: 206.5, naA: 49.9, fa1: 120.5, fa2: 206.5, faA: -49.9, nl1: -0.8, nl2: -2.8, nlA: 4, fl1: -0.8, fl2: -2.8, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 93, y: 90.3, t: 1.3, ht: 0, na1: 191.6, na2: 177.2, naA: 108.4, fa1: 191.6, fa2: 177.2, faA: -108.4, nl1: -2, nl2: -4, nlA: 4, fl1: -2, fl2: -4, flA: -4, nf: 90, ff: 90 }) ] },
 
-  ohp: { dur: 1700, asym: 0.45, weight: { t: 'bar' }, poses: [
-    P({ t: 2, na1: 30, na2: 168, naA: 45, fa1: 27, fa2: 165, faA: -45 }),
-    P({ t: -2, na1: 170, na2: 174, naA: 20, fa1: 167, fa2: 171, faA: -20 }) ] },
+  ohp: { plant: true, focus: 'elbow', dur: 1700, asym: 0.45, weight: { t: 'bar' }, poses: [
+    P({ x: 93.2, y: 90.3, t: -7.8, ht: 0, na1: 33.2, na2: -165.2, naA: 38.9, fa1: 33.2, fa2: -165.2, faA: -38.9, nl1: -2.3, nl2: -4.3, nlA: 4, fl1: -2.3, fl2: -4.3, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 93.9, y: 90.3, t: -8.5, ht: -8, na1: 96.7, na2: -129.8, naA: 41.5, fa1: 96.7, fa2: -129.8, faA: -41.5, nl1: -3, nl2: -5, nlA: 4, fl1: -3, fl2: -5, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 93.2, y: 90.3, t: 1, ht: 0, na1: 168.3, na2: -179.9, naA: 94.2, fa1: 168.3, fa2: -179.9, faA: -94.2, nl1: -2.3, nl2: -4.3, nlA: 4, fl1: -2.3, fl2: -4.3, flA: -4, nf: 90, ff: 90 }) ] },
 
-  row: { dur: 1500, asym: 0.45, props: [{ t: 'bench', x: 58, w: 44, y: 124 }],
-    weight: { t: 'cable', a: [188, 116] }, poses: [
-    P({ x: 78, y: 120, t: 8, na1: 82, na2: 85, naA: 8, fa1: 78, fa2: 81, faA: -8,
-        nl1: 70, nl2: 55, fl1: 66, fl2: 51, nlA: 10, flA: -10, nf: 100, ff: 100 }),
-    P({ x: 78, y: 120, t: -10, na1: -28, na2: 70, naA: 22, fa1: -32, fa2: 66, faA: -22,
-        nl1: 70, nl2: 55, fl1: 66, fl2: 51, nlA: 10, flA: -10, nf: 100, ff: 100 }) ] },
+  row: { focus: 'elbow', dur: 1500, asym: 0.45, props: [{ t: 'bench', x: 58, w: 44, y: 124 }],
+    weight: { t: 'cable', a: [188, 110.4] }, poses: [
+    P({ x: 78, y: 120, t: 12, ht: -4, na1: 46.2, na2: 60.6, naA: -17.4, fa1: 46.2, fa2: 60.6, faA: 17.4, nl1: 70, nl2: 55, nlA: 10, fl1: 66, fl2: 51, flA: -10, nf: 100, ff: 100 }),
+    P({ x: 78, y: 120, t: 4, ht: -2, na1: 11.6, na2: 78.1, naA: -24.6, fa1: 11.6, fa2: 78.1, faA: 24.6, nl1: 70, nl2: 55, nlA: 10, fl1: 66, fl2: 51, flA: -10, nf: 100, ff: 100 }),
+    P({ x: 78, y: 120, t: -4, ht: 0, na1: -10.6, na2: 78.3, naA: -40.2, fa1: -10.6, fa2: 78.3, faA: 40.2, nl1: 70, nl2: 55, nlA: 10, fl1: 66, fl2: 51, flA: -10, nf: 100, ff: 100 }) ] },
 
-  legpress: { dur: 1700, asym: 0.42, props: [{ t: 'seat', x: 76, y: 116, back: -48 }],
+  legpress: { focus: 'knee', dur: 1700, asym: 0.42, props: [{ t: 'seat', x: 76, y: 116, back: -56 }],
     weight: { t: 'sled' }, poses: [
-    P({ x: 76, y: 112, t: -48, na1: -15, na2: 25, fa1: -19, fa2: 21,
-        nl1: 155, nl2: 100, fl1: 151, fl2: 96, nlA: 12, flA: -12, nf: 205, ff: 202 }),
-    P({ x: 76, y: 112, t: -48, na1: -15, na2: 25, fa1: -19, fa2: 21,
-        nl1: 118, nl2: 122, fl1: 115, fl2: 119, nlA: 12, flA: -12, nf: 205, ff: 202 }) ] },
+    P({ x: 76, y: 112, t: -56, ht: 6, na1: 51.3, na2: 63.8, naA: 9.1, fa1: 51.3, fa2: 63.8, faA: -9.1, nl1: 193.7, nl2: 103.7, nlA: 10, fl1: 193.7, fl2: 103.7, flA: -10, nf: 225, ff: 225 }),
+    P({ x: 76, y: 112, t: -56, ht: 6, na1: 51.3, na2: 63.8, naA: 9.1, fa1: 51.3, fa2: 63.8, faA: -9.1, nl1: 171.7, nl2: 121.7, nlA: 10, fl1: 171.7, fl2: 121.7, flA: -10, nf: 225, ff: 225 }),
+    P({ x: 76, y: 112, t: -56, ht: 6, na1: 51.3, na2: 63.8, naA: 9.1, fa1: 51.3, fa2: 63.8, faA: -9.1, nl1: 151.8, nl2: 141.8, nlA: 10, fl1: 151.8, fl2: 141.8, flA: -10, nf: 225, ff: 225 }) ] },
 
-  legext: { dur: 1500, asym: 0.45, props: [{ t: 'seat', x: 86, y: 108, back: -10 }],
+  legext: { focus: 'knee', dur: 1500, asym: 0.45, props: [{ t: 'seat', x: 86, y: 108, back: -10 }],
     weight: { t: 'pad' }, poses: [
-    P({ x: 86, y: 104, t: -8, na1: 25, na2: 40, fa1: 20, fa2: 35,
-        nl1: 80, nl2: 15, fl1: 76, fl2: 10, nlA: 9, flA: -9, nf: 120, ff: 115 }),
-    P({ x: 86, y: 104, t: -8, na1: 25, na2: 40, fa1: 20, fa2: 35,
-        nl1: 80, nl2: 78, fl1: 76, fl2: 74, nlA: 9, flA: -9, nf: 120, ff: 115 }) ] },
+    P({ x: 86, y: 104, t: -10, ht: 4, na1: 25, na2: 40, naA: 6, fa1: 20, fa2: 35, faA: -6, nl1: 86, nl2: -4, nlA: 8, fl1: 86, fl2: -4, flA: -8, nf: 86, ff: 86 }),
+    P({ x: 86, y: 104, t: -10, ht: 4, na1: 25, na2: 40, naA: 6, fa1: 20, fa2: 35, faA: -6, nl1: 86, nl2: 86, nlA: 8, fl1: 86, fl2: 86, flA: -8, nf: 176, ff: 176 }) ] },
 
-  legcurl: { dur: 1500, asym: 0.45, lying: true, props: [{ t: 'bench', x: 56, w: 84, y: 122 }],
+  legcurl: { focus: 'knee', dur: 1500, asym: 0.45, lying: true, props: [{ t: 'curlbench', pts: [[57, 115.8], [77.7, 110.3], [113.4, 120.4]] }],
     weight: { t: 'pad' }, poses: [
-    P({ x: 92, y: 118, t: -88, ht: -14, na1: 30, na2: -95, fa1: 26, fa2: -91,
-        nl1: 92, nl2: 92, fl1: 90, fl2: 90, nlA: 8, flA: -8, nf: 126, ff: 124 }),
-    P({ x: 92, y: 118, t: -88, ht: -14, na1: 30, na2: -95, fa1: 26, fa2: -91,
-        nl1: 92, nl2: 176, fl1: 90, fl2: 174, nlA: 8, flA: -8, nf: 210, ff: 208 }) ] },
+    P({ x: 78, y: 104, t: 108, ht: -22, na1: -29.9, na2: 106.6, naA: 73.9, fa1: -29.9, fa2: 106.6, faA: -73.9, nl1: -78, nl2: -78, nlA: 4, fl1: -78, fl2: -78, flA: -4, nf: 12, ff: 12 }),
+    P({ x: 78, y: 104, t: 108, ht: -22, na1: -29.9, na2: 106.6, naA: 73.9, fa1: -29.9, fa2: 106.6, faA: -73.9, nl1: -78, nl2: -168, nlA: 4, fl1: -78, fl2: -168, flA: -4, nf: -78, ff: -78 }) ] },
 
   calfraise: { dur: 1300, asym: 0.45, weight: { t: 'db' }, poses: [
-    P({ na1: 9, na2: 8, naA: 78, fa1: 9, fa2: 8, faA: -78 }),
-    P({ y: 85, na1: 9, na2: 8, naA: 78, fa1: 9, fa2: 8, faA: -78, nf: 58, ff: 56 }) ] },
+    P({ x: 93.4, y: 90.3, t: 1, ht: 0, na1: 9, na2: 8, naA: 78, fa1: 9, fa2: 8, faA: -78, nl1: -2.5, nl2: -4.5, nlA: 4, fl1: -2.5, fl2: -4.5, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 97.2, y: 85.3, t: 1, ht: 0, na1: 9, na2: 8, naA: 78, fa1: 9, fa2: 8, faA: -78, nl1: -5, nl2: -7, nlA: 4, fl1: -5, fl2: -7, flA: -4, nf: 55, ff: 55 }) ] },
 
-  curl: { dur: 1400, asym: 0.42, weight: { t: 'db' }, poses: [
-    P({ na1: 7, na2: 8, naA: 72, fa1: 7, fa2: 8, faA: -72 }),
-    P({ na1: 7, na2: 140, naA: 72, fa1: 7, fa2: 140, faA: -72 }) ] },
+  curl: { plant: true, focus: 'elbow', dur: 1400, asym: 0.42, weight: { t: 'db' }, poses: [
+    P({ x: 93, y: 90.3, t: 0.8, ht: -0.2, na1: 0, na2: 5, naA: 0, fa1: 0, fa2: 5, faA: 0, gz: 17, nl1: -2, nl2: -4, nlA: 4, fl1: -2, fl2: -4, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 89.8, y: 90.2, t: -0.3, ht: 0.1, na1: 4, na2: 74, naA: 0, fa1: 4, fa2: 74, faA: 0, gz: 17, nl1: 1.8, nl2: -0.3, nlA: 4, fl1: 1.8, fl2: -0.3, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 90.7, y: 90.2, t: 0.3, ht: -0.1, na1: 12, na2: 147, naA: 0, fa1: 12, fa2: 147, faA: 0, gz: 17, nl1: 0.8, nl2: -1.3, nlA: 4, fl1: 0.8, fl2: -1.3, flA: -4, nf: 90, ff: 90 }) ] },
 
-  barbellcurl: { dur: 1500, asym: 0.42, weight: { t: 'bar' }, poses: [
-    P({ na1: 6, na2: 7, naA: 70, fa1: 6, fa2: 7, faA: -70 }),
-    P({ na1: 6, na2: 140, naA: 70, fa1: 6, fa2: 140, faA: -70 }) ] },
+  barbellcurl: { plant: true, focus: 'elbow', dur: 1500, asym: 0.42, weight: { t: 'bar' }, poses: [
+    P({ x: 91.3, y: 90.2, t: 0.3, ht: -0.1, na1: 9, na2: 14, naA: 0, fa1: 9, fa2: 14, faA: 0, gz: 14, nl1: 0, nl2: -2, nlA: 4, fl1: 0, fl2: -2, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 88.5, y: 90.2, t: -0.3, ht: 0.1, na1: 4, na2: 74, naA: 0, fa1: 4, fa2: 74, faA: 0, gz: 14, nl1: 3.3, nl2: 1.3, nlA: 4, fl1: 3.3, fl2: 1.3, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 89.8, y: 90.2, t: -0.3, ht: 0.1, na1: 12, na2: 147, naA: 0, fa1: 12, fa2: 147, faA: 0, gz: 14, nl1: 1.8, nl2: -0.3, nlA: 4, fl1: 1.8, fl2: -0.3, flA: -4, nf: 90, ff: 90 }) ] },
 
-  hammercurl: { dur: 1400, asym: 0.42, weight: { t: 'db' }, poses: [
-    P({ na1: 7, na2: 8, naA: 72, fa1: 7, fa2: 8, faA: -72 }),
-    P({ na1: 7, na2: 140, naA: 72, fa1: 7, fa2: 140, faA: -72 }) ] },
+  hammercurl: { plant: true, focus: 'elbow', dur: 1400, asym: 0.42, weight: { t: 'db' }, poses: [
+    P({ x: 93, y: 90.3, t: 0.8, ht: -0.2, na1: 0, na2: 5, naA: 0, fa1: 0, fa2: 5, faA: 0, gz: 17, nl1: -2, nl2: -4, nlA: 4, fl1: -2, fl2: -4, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 89.8, y: 90.2, t: -0.3, ht: 0.1, na1: 4, na2: 74, naA: 0, fa1: 4, fa2: 74, faA: 0, gz: 17, nl1: 1.8, nl2: -0.3, nlA: 4, fl1: 1.8, fl2: -0.3, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 90.7, y: 90.2, t: 0.3, ht: -0.1, na1: 12, na2: 147, naA: 0, fa1: 12, fa2: 147, faA: 0, gz: 17, nl1: 0.8, nl2: -1.3, nlA: 4, fl1: 0.8, fl2: -1.3, flA: -4, nf: 90, ff: 90 }) ] },
 
-  pushdown: { dur: 1300, asym: 0.42, weight: { t: 'cable', a: [108, 4] }, poses: [
-    P({ t: 10, na1: 18, na2: 115, naA: 12, fa1: 14, fa2: 111, faA: -12 }),
-    P({ t: 10, na1: 18, na2: 14, naA: 12, fa1: 14, fa2: 10, faA: -12 }) ] },
+  pushdown: { plant: true, focus: 'elbow', dur: 1300, asym: 0.42, weight: { t: 'cable', a: [117.3, 4] }, poses: [
+    P({ x: 89.8, y: 90.2, t: 12, ht: -3.6, na1: -4, na2: 91, naA: 0, fa1: -4, fa2: 91, faA: 0, gz: 11, nl1: 1.8, nl2: -0.3, nlA: 4, fl1: 1.8, fl2: -0.3, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 90, y: 90.2, t: 12, ht: -3.6, na1: -4, na2: 41, naA: 0, fa1: -4, fa2: 41, faA: 0, gz: 13, nl1: 1.5, nl2: -0.5, nlA: 4, fl1: 1.5, fl2: -0.5, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 90.2, y: 90.2, t: 12, ht: -3.6, na1: -4, na2: -2, naA: 0, fa1: -4, fa2: -2, faA: 0, gz: 15, nl1: 1.3, nl2: -0.8, nlA: 4, fl1: 1.3, fl2: -0.8, flA: -4, nf: 90, ff: 90 }) ] },
 
-  overheadext: { dur: 1500, asym: 0.45, weight: { t: 'db1' }, poses: [
-    P({ t: 4, na1: 168, na2: 295, naA: 15, fa1: 164, fa2: 291, faA: -15 }),
-    P({ t: 4, na1: 168, na2: 186, naA: 15, fa1: 164, fa2: 182, faA: -15 }) ] },
+  overheadext: { plant: true, focus: 'elbow', dur: 1500, asym: 0.45, weight: { t: 'db1' }, poses: [
+    P({ x: 93.9, y: 90.3, t: 2.5, ht: 0, na1: 168, na2: 288, naA: 0, fa1: 168, fa2: 288, faA: 0, gz: 2, nl1: -3, nl2: -5, nlA: 4, fl1: -3, fl2: -5, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 93.9, y: 90.3, t: 2, ht: 0, na1: 168, na2: 228, naA: 0, fa1: 168, fa2: 228, faA: 0, gz: 2, nl1: -3, nl2: -5, nlA: 4, fl1: -3, fl2: -5, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 92.4, y: 90.2, t: 0.5, ht: 0, na1: 168, na2: 173, naA: 0, fa1: 168, fa2: 173, faA: 0, gz: 2, nl1: -1.3, nl2: -3.3, nlA: 4, fl1: -1.3, fl2: -3.3, flA: -4, nf: 90, ff: 90 }) ] },
 
-  lateralraise: { dur: 1500, asym: 0.45, weight: { t: 'db' }, poses: [
-    P({ na1: 8, na2: 10, naA: 65, fa1: 8, fa2: 10, faA: -65 }),
-    P({ na1: 82, na2: 84, naA: 65, fa1: 82, fa2: 84, faA: -65 }) ] },
+  lateralraise: { plant: true, focus: 'shoulder', dur: 1500, asym: 0.45, weight: { t: 'db' }, poses: [
+    P({ x: 91.7, y: 90.2, t: 4.3, ht: -1.3, na1: 16, na2: 4, naA: 60, fa1: 16, fa2: 4, faA: -60, nl1: -0.5, nl2: -2.5, nlA: 4, fl1: -0.5, fl2: -2.5, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 90.2, y: 90.2, t: 4, ht: -1.2, na1: 52, na2: 40, naA: 60, fa1: 52, fa2: 40, faA: -60, nl1: 1.3, nl2: -0.8, nlA: 4, fl1: 1.3, fl2: -0.8, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 89.6, y: 90.2, t: 3.8, ht: -1.1, na1: 88, na2: 76, naA: 60, fa1: 88, fa2: 76, faA: -60, nl1: 2, nl2: 0, nlA: 4, fl1: 2, fl2: 0, flA: -4, nf: 90, ff: 90 }) ] },
 
   fly: { dur: 1700, asym: 0.45, props: [{ t: 'seat', x: 86, y: 108, back: -6 }],
     weight: { t: 'db' }, poses: [
-    P({ x: 86, y: 104, t: -4, na1: 85, na2: 87, naA: 78, fa1: 85, fa2: 87, faA: -78,
-        nl1: 75, nl2: 10, fl1: 71, fl2: 13, nlA: 10, flA: -10 }),
-    P({ x: 86, y: 104, t: -4, na1: 87, na2: 89, naA: 12, fa1: 87, fa2: 89, faA: -12,
-        nl1: 75, nl2: 10, fl1: 71, fl2: 13, nlA: 10, flA: -10 }) ] },
+    P({ x: 86, y: 104, t: -6, ht: 0, na1: 84, na2: 96, naA: 95, fa1: 84, fa2: 96, faA: -95, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98 }),
+    P({ x: 86, y: 104, t: -6, ht: 0, na1: 84, na2: 96, naA: -13.8, fa1: 84, fa2: 96, faA: 13.8, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98 }) ] },
 
-  onearmrow: { dur: 1400, asym: 0.45, lying: true, props: [{ t: 'bench', x: 100, w: 52, y: 124 }],
+  onearmrow: { focus: 'elbow', dur: 1400, asym: 0.45, lying: true, props: [{ t: 'bench', x: 75, w: 70.8, y: 118, z: -11 }],
     weight: { t: 'db1' }, poses: [
-    P({ x: 88, y: 96, t: 72, ht: -40, na1: 6, na2: 8, naA: 18, fa1: 8, fa2: 10, faA: -18,
-        nl1: -25, nl2: -18, fl1: 38, fl2: -75, nlA: 8, flA: -14, nf: 80, ff: -50 }),
-    P({ x: 88, y: 96, t: 72, ht: -40, na1: -50, na2: -15, naA: -18, fa1: 8, fa2: 10, faA: -18,
-        nl1: -25, nl2: -18, fl1: 38, fl2: -75, nlA: 8, flA: -14, nf: 80, ff: -50 }) ] },
+    P({ x: 88, y: 92, t: 75, ht: -10, na1: -2.6, na2: 10.1, naA: 26.6, fa1: 30, fa2: 30, faA: -4, nl1: 5.7, nl2: -21.9, nlA: 8, fl1: 30, fl2: -90, flA: -4, nf: 90, ff: 0 }),
+    P({ x: 88, y: 92, t: 75, ht: -10, na1: -55.2, na2: 24.1, naA: -6.3, fa1: 30, fa2: 30, faA: -4, nl1: 5.7, nl2: -21.9, nlA: 8, fl1: 30, fl2: -90, flA: -4, nf: 90, ff: 0 }),
+    P({ x: 88, y: 92, t: 75, ht: -10, na1: -90, na2: -0.1, naA: -2.9, fa1: 30, fa2: 30, faA: -4, nl1: 5.7, nl2: -21.9, nlA: 8, fl1: 30, fl2: -90, flA: -4, nf: 90, ff: 0 }) ] },
 
   /* RDL, solved (references/tools/solve-rdl.js): feet planted, soft knees
      (5° → 22°), shins near vertical, hips travel back, bar rides down the
@@ -710,60 +749,52 @@ const ANIMS = {
     P({ x: 79.6, y: 91.7, t: 52, ht: -6, na1: -18.7, na2: -18.7, naA: 0, fa1: -18.7, fa2: -18.7, faA: 0, gz: 17, nl1: 19, nl2: 6, fl1: 19, fl2: 6, nlA: 3, flA: -3, nf: 90, ff: 90 }),
     P({ x: 75.5, y: 93.5, t: 76, ht: -12, na1: -18.7, na2: -18.7, naA: 0, fa1: -18.7, fa2: -18.7, faA: 0, gz: 17, nl1: 28.5, nl2: 6.5, fl1: 28.5, fl2: 6.5, nlA: 3, flA: -3, nf: 90, ff: 90 }) ] },
 
-  lunge: { dur: 1700, asym: 0.58, weight: { t: 'db' }, poses: [
-    P({ na1: 8, na2: 8, naA: 74, fa1: 8, fa2: 8, faA: -74 }),
-    P({ y: 114, t: 8, na1: 8, na2: 8, naA: 74, fa1: 8, fa2: 8, faA: -74,
-        nl1: 85, nl2: -4, fl1: -35, fl2: -82, nlA: 8, flA: -8, nf: 95, ff: -55 }) ] },
+  lunge: { focus: 'knee', dur: 2600, asym: 0.55, weight: { t: 'db' }, poses: [
+    P({ x: 93, y: 90.3, t: 2, ht: 0, na1: 8, na2: 8, naA: 74, fa1: 8, fa2: 8, faA: -74, fl1: -1.5, fl2: -4.5, flA: 0, nl1: -1.5, nl2: -4.5, nlA: 0, ff: 90, nf: 90 }),
+    P({ x: 90.6, y: 90.2, t: 3, ht: -1, na1: 8, na2: 8, naA: 74, fa1: 8, fa2: 8, faA: -74, fl1: 1.3, fl2: -1.8, flA: 0, nl1: 42, nl2: 4, nlA: 0, ff: 90, nf: 95 }),
+    P({ x: 119.5, y: 96, t: 4, ht: -2, na1: 8, na2: 8, naA: 74, fa1: 8, fa2: 8, faA: -74, fl1: -39, fl2: -31.4, flA: 0, nl1: 33.3, nl2: 21, nlA: 0, ff: 68.1, nf: 90 }),
+    P({ x: 123, y: 99.5, t: 4, ht: -2, na1: 8, na2: 8, naA: 74, fa1: 8, fa2: 8, faA: -74, fl1: -19, fl2: -67.9, flA: 0, nl1: 50, nl2: -2.2, nlA: 0, ff: 44.2, nf: 90 }),
+    P({ x: 123.5, y: 111, t: 4, ht: -2, na1: 8, na2: 8, naA: 74, fa1: 8, fa2: 8, faA: -74, fl1: -14, fl2: -101.6, flA: 0, nl1: 76.2, nl2: -17, nlA: 0, ff: 32.4, nf: 90 }) ] },
 
-  kneeraise: { dur: 1600, asym: 0.45, props: [{ t: 'pullbar', y: 10 }], poses: [
-    P({ x: 90, y: 81, t: 0, na1: 176, na2: 178, naA: 25, fa1: 173, fa2: 175, faA: -25,
-        nl1: 4, nl2: 2, fl1: 1, fl2: 0, nlA: 6, flA: -6, nf: 130, ff: 128 }),
-    P({ x: 90, y: 81, t: -8, na1: 176, na2: 178, naA: 25, fa1: 173, fa2: 175, faA: -25,
-        nl1: 100, nl2: 25, fl1: 96, fl2: 21, nlA: 6, flA: -6, nf: 130, ff: 128 }) ] },
+  kneeraise: { focus: 'hip', dur: 1600, asym: 0.45, props: [{ t: 'pullbar', y: 10 }], poses: [
+    P({ x: 90, y: 82.8, t: 0.3, ht: 0, na1: 180.3, na2: 180.3, naA: 0, fa1: 180.3, fa2: 180.3, faA: 0, gz: 16, nl1: -0.3, nl2: -5.3, nlA: 6, fl1: -0.3, fl2: -5.3, flA: -6, nf: 54.8, ff: 54.8 }),
+    P({ x: 84.8, y: 82.6, t: 4.3, ht: 0, na1: 175.8, na2: 175.8, naA: 0, fa1: 175.8, fa2: 175.8, faA: 0, gz: 16, nl1: 45.8, nl2: 0.8, nlA: 6, fl1: 45.8, fl2: 0.8, flA: -6, nf: 60.8, ff: 60.8 }),
+    P({ x: 82.6, y: 82.4, t: 6, ht: 0, na1: 174, na2: 174, naA: 0, fa1: 174, fa2: 174, faA: 0, gz: 16, nl1: 94, nl2: 4, nlA: 6, fl1: 94, fl2: 4, flA: -6, nf: 64, ff: 64 }) ] },
 
-  crunch: { dur: 1500, asym: 0.45, lying: true, props: [{ t: 'mat', x: 30, w: 110 }], poses: [
-    P({ x: 92, y: 132, t: -84, ht: 22, na1: -155, na2: 67, naA: -30, fa1: -151, fa2: 63, faA: 30,
-        nl1: 118, nl2: 14, fl1: 114, fl2: 11, nlA: 12, flA: -12, nf: 95, ff: 92 }),
-    P({ x: 92, y: 132, t: -50, ht: 16, na1: -124, na2: 96, naA: -30, fa1: -120, fa2: 92, faA: 30,
-        nl1: 118, nl2: 14, fl1: 114, fl2: 11, nlA: 12, flA: -12, nf: 95, ff: 92 }) ] },
+  crunch: { focus: 'hip', dur: 1500, asym: 0.45, lying: true, props: [{ t: 'mat', x: 30, w: 110 }], poses: [
+    P({ x: 92, y: 132, t: -88, ht: 4, na1: 163.8, na2: 41.6, naA: -65.8, fa1: 163.8, fa2: 41.6, faA: 65.8, nl1: 119.6, nl2: 29.4, nlA: 8, fl1: 119.6, fl2: 29.4, flA: -8, nf: 90, ff: 90 }),
+    P({ x: 92, y: 132, t: -60, ht: 14, na1: 150.9, na2: 28.8, naA: -60.5, fa1: 150.9, fa2: 28.8, faA: 60.5, nl1: 119.6, nl2: 29.4, nlA: 8, fl1: 119.6, fl2: 29.4, flA: -8, nf: 90, ff: 90 }) ] },
 
-  /* ---- Poses below were solved with the IK helper (references/animation-guide.md)
-     so hands land exactly on the floor / bar / handle rather than near it. ---- */
 
-  pushup: { dur: 1900, asym: 0.55, lying: true, props: [{ t: 'mat', x: 30, w: 110 }], poses: [
-    P({ x: 87.4, y: 115.5, t: 67.7, ht: -18, na1: 0, na2: 0, naA: -10, fa1: 0, fa2: 0, faA: 10,
-        nl1: -67.8, nl2: -67.8, fl1: -67.8, fl2: -67.8, nlA: 8, flA: -8, nf: 39, ff: 39 }),
-    P({ x: 85.8, y: 123.3, t: 77.3, ht: -18, na1: -45.5, na2: 52.4, naA: -38,
-        fa1: -45.5, fa2: 52.4, faA: 38,
-        nl1: -77.3, nl2: -77.3, fl1: -77.3, fl2: -77.3, nlA: 8, flA: -8, nf: 39, ff: 39 }) ] },
+  pushup: { focus: 'elbow', dur: 1900, asym: 0.55, lying: true, props: [{ t: 'mat', x: 30, w: 110 }], poses: [
+    P({ x: 86, y: 114, t: 68.5, ht: -10, na1: 9.5, na2: 9.5, naA: 52.5, fa1: 9.5, fa2: 9.5, faA: -52.5, nl1: -68.5, nl2: -68.5, nlA: 6, fl1: -68.5, fl2: -68.5, flA: -6, nf: 21.5, ff: 21.5 }),
+    P({ x: 90.1, y: 122.2, t: 79, ht: -10, na1: 59.6, na2: -41.3, naA: 111.2, fa1: 59.6, fa2: -41.3, faA: -111.2, nl1: -79, nl2: -79, nlA: 6, fl1: -79, fl2: -79, flA: -6, nf: 11, ff: 11 }),
+    P({ x: 92.6, y: 130.5, t: 89, ht: -10, na1: 99.4, na2: -44.7, naA: 135, fa1: 99.4, fa2: -44.7, faA: -135, nl1: -89, nl2: -89, nlA: 6, fl1: -89, fl2: -89, flA: -6, nf: 1, ff: 1 }) ] },
 
-  pullup: { dur: 2100, asym: 0.45, props: [{ t: 'pullbar', y: 10 }], poses: [
-    P({ x: 90, y: 79, t: 0, ht: 0, na1: 177.5, na2: 154, naA: 35, fa1: 177.5, fa2: 154, faA: -35,
-        nl1: -18, nl2: -25, fl1: -21, fl2: -28, nlA: 8, flA: -8, nf: 60, ff: 60 }),
-    P({ x: 90, y: 60, t: -4, ht: -10, na1: 207.2, na2: 87.5, naA: 35, fa1: 207.2, fa2: 87.5, faA: -35,
-        nl1: -25, nl2: -35, fl1: -28, fl2: -38, nlA: 8, flA: -8, nf: 60, ff: 60 }) ] },
+  pullup: { focus: 'elbow', dur: 2100, asym: 0.45, props: [{ t: 'pullbar', y: 10 }], poses: [
+    P({ x: 92.9, y: 82.2, t: -2, ht: 0, na1: -164, na2: 179.3, naA: -70.7, fa1: -164, fa2: 179.3, faA: 70.7, nl1: -13, nl2: -43, nlA: 6, fl1: -13, fl2: -43, flA: -6, nf: 12, ff: 12 }),
+    P({ x: 93.5, y: 65.5, t: -6, ht: -8, na1: -114.9, na2: 133.1, naA: -90.1, fa1: -114.9, fa2: 133.1, faA: 90.1, nl1: -9, nl2: -39, nlA: 6, fl1: -9, fl2: -39, flA: -6, nf: 16, ff: 16 }),
+    P({ x: 93.8, y: 48.9, t: -10, ht: -8, na1: -65.8, na2: 134.5, naA: -111.9, fa1: -65.8, fa2: 134.5, faA: 111.9, nl1: -5, nl2: -35, nlA: 6, fl1: -5, fl2: -35, flA: -6, nf: 20, ff: 20 }) ] },
 
-  dip: { dur: 1800, asym: 0.55, props: [{ t: 'dipbar', y: 100 }], poses: [
-    P({ x: 92, y: 96, t: 2, ht: -6, na1: -10.7, na2: 14.1, naA: 12, fa1: -10.7, fa2: 14.1, faA: -12,
-        nl1: -45, nl2: -75, fl1: -48, fl2: -78, nlA: 8, flA: -8, nf: 40, ff: 40 }),
-    P({ x: 92, y: 114, t: 6, ht: -6, na1: -52.7, na2: 67.4, naA: 12, fa1: -52.7, fa2: 67.4, faA: -12,
-        nl1: -45, nl2: -75, fl1: -48, fl2: -78, nlA: 8, flA: -8, nf: 40, ff: 40 }) ] },
+  dip: { focus: 'elbow', dur: 1800, asym: 0.55, props: [{ t: 'dipbar', y: 81.5 }], poses: [
+    P({ x: 95.3, y: 75.4, t: 6, ht: -6, na1: -12.6, na2: -6.1, naA: -53, fa1: -12.6, fa2: -6.1, faA: 53, nl1: -1, nl2: -76, nlA: 6, fl1: -1, fl2: -76, flA: -6, nf: 14, ff: 14 }),
+    P({ x: 94.5, y: 78.8, t: 14, ht: -6, na1: -38.8, na2: 11.4, naA: -33.9, fa1: -38.8, fa2: 11.4, faA: 33.9, nl1: -9, nl2: -84, nlA: 6, fl1: -9, fl2: -84, flA: -6, nf: 6, ff: 6 }),
+    P({ x: 93.6, y: 86.5, t: 22, ht: -6, na1: -68.5, na2: 21.4, naA: -24.5, fa1: -68.5, fa2: 21.4, faA: 24.5, nl1: -17, nl2: -92, nlA: 6, fl1: -17, fl2: -92, flA: -6, nf: -2, ff: -2 }) ] },
 
   /* A real shrug: `sh` lifts the shoulder girdle while the hips stay put. */
-  shrug: { dur: 1300, asym: 0.45, weight: { t: 'bar' }, poses: [
-    P({ sh: 0, na1: 7, na2: 7, naA: 72, fa1: 7, fa2: 7, faA: -72 }),
-    P({ sh: 7, na1: 7, na2: 7, naA: 72, fa1: 7, fa2: 7, faA: -72 }) ] },
+  shrug: { plant: true, dur: 1300, asym: 0.45, weight: { t: 'bar' }, poses: [
+    P({ x: 91.7, y: 90.2, t: 0.3, ht: -0.1, na1: 9, na2: 9, naA: 0, fa1: 9, fa2: 9, faA: 0, gz: 15, nl1: -0.5, nl2: -2.5, nlA: 4, fl1: -0.5, fl2: -2.5, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 91.7, y: 90.2, t: 0.3, ht: -0.1, sh: 5, na1: 9, na2: 9, naA: 0, fa1: 9, fa2: 9, faA: 0, gz: 15, nl1: -0.5, nl2: -2.5, nlA: 4, fl1: -0.5, fl2: -2.5, flA: -4, nf: 90, ff: 90 }) ] },
 
-  hipthrust: { dur: 1900, asym: 0.45, lying: true, props: [{ t: 'bench', x: 44, w: 46, y: 112 }],
+  hipthrust: { focus: 'hip', dur: 1900, asym: 0.45, lying: true, props: [{ t: 'bench', x: 27, w: 46, y: 121.2 }],
     weight: { t: 'bar', at: 'hip', dy: -6 }, poses: [
-    P({ x: 100, y: 132, t: 298.1, ht: 0, na1: -70, na2: -80, naA: 20, fa1: -70, fa2: -80, faA: -20,
-        nl1: 120.8, nl2: 14.2, fl1: 118, fl2: 12, nlA: 8, flA: -8, nf: 95, ff: 95 }),
-    P({ x: 100, y: 118, t: 273.8, ht: 0, na1: -70, na2: -80, naA: 20, fa1: -70, fa2: -80, faA: -20,
-        nl1: 89.8, nl2: 5, fl1: 87, fl2: 3, nlA: 8, flA: -8, nf: 95, ff: 95 }) ] },
+    P({ x: 98.9, y: 130.4, t: -60, ht: 8, na1: 37.1, na2: 107.7, naA: 11.9, fa1: 37.1, fa2: 107.7, faA: -11.9, nl1: 121.7, nl2: 11.9, nlA: 8, fl1: 121.7, fl2: 11.9, flA: -8, nf: 95, ff: 95 }),
+    P({ x: 100, y: 116.2, t: -90, ht: 8, na1: 75.3, na2: 127.9, naA: 10.3, fa1: 75.3, fa2: 127.9, faA: -10.3, nl1: 90, nl2: 0, nlA: 8, fl1: 90, fl2: 0, flA: -8, nf: 95, ff: 95 }) ] },
 
-  facepull: { dur: 1500, asym: 0.45, weight: { t: 'cable', a: [168, 52] }, poses: [
-    P({ t: 2, na1: 123, na2: 45.5, naA: 25, fa1: 123, fa2: 45.5, faA: -25 }),
-    P({ t: 2, na1: 167.8, na2: 53.7, naA: 60, fa1: 167.8, fa2: 53.7, faA: -60 }) ] },
+  facepull: { plant: true, focus: 'elbow', dur: 1500, asym: 0.45, weight: { t: 'cable', a: [168, 45.2] }, poses: [
+    P({ x: 92.6, y: 90.3, t: -2.8, ht: 0, na1: 108.6, na2: 108.6, naA: -6, fa1: 108.6, fa2: 108.6, faA: 6, nl1: -1.5, nl2: -3.5, nlA: 4, fl1: -1.5, fl2: -3.5, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 93.4, y: 90.3, t: -2.5, ht: 0, na1: 100, na2: 150, naA: 55, fa1: 100, fa2: 150, faA: -55, nl1: -2.5, nl2: -4.5, nlA: 4, fl1: -2.5, fl2: -4.5, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 93.9, y: 90.3, t: -1.5, ht: 0, na1: 92, na2: 180, naA: 90, fa1: 92, fa2: 180, faA: -90, nl1: -3, nl2: -5, nlA: 4, fl1: -3, fl2: -5, flA: -4, nf: 90, ff: 90 }) ] },
 
   /* Kettlebell swing (hardstyle, two hands), solved
      (references/tools/solve-kbswing.js): feet planted, straight arms, both
@@ -775,27 +806,23 @@ const ANIMS = {
     P({ x: 89.4, y: 90.3, t: 16, ht: -4, na1: -9, na2: -9, naA: 0, fa1: -9, fa2: -9, faA: 0, gz: 2, nl1: 5, nl2: -3, fl1: 5, fl2: -3, nlA: 6, flA: -6, nf: 90, ff: 90 }),
     P({ x: 87.9, y: 90.3, t: -4, ht: 0, na1: 87, na2: 87, naA: 0, fa1: 87, fa2: 87, faA: 0, gz: 2, nl1: 4, nl2: 2, fl1: 4, fl2: 2, nlA: 6, flA: -6, nf: 90, ff: 90 }) ] },
 
-  lyinglegraise: { dur: 1600, asym: 0.45, lying: true, props: [{ t: 'mat', x: 30, w: 110 }], poses: [
-    P({ x: 92, y: 132, t: -84, ht: 14, na1: 80, na2: 85, naA: 25, fa1: 80, fa2: 85, faA: -25,
-        nl1: 85.2, nl2: 85.2, fl1: 84, fl2: 84, nlA: 8, flA: -8, nf: 120, ff: 120 }),
-    P({ x: 92, y: 132, t: -84, ht: 14, na1: 80, na2: 85, naA: 25, fa1: 80, fa2: 85, faA: -25,
-        nl1: 175.2, nl2: 175.2, fl1: 174, fl2: 174, nlA: 8, flA: -8, nf: 120, ff: 120 }) ] },
+  lyinglegraise: { focus: 'hip', dur: 1600, asym: 0.45, lying: true, props: [{ t: 'mat', x: 30, w: 110 }], poses: [
+    P({ x: 92, y: 132, t: -88, ht: 4, na1: 84, na2: 86, naA: 22, fa1: 84, fa2: 86, faA: -22, nl1: 98, nl2: 98, nlA: 6, fl1: 98, fl2: 98, flA: -6, nf: 128, ff: 128 }),
+    P({ x: 92, y: 132, t: -88, ht: 4, na1: 84, na2: 86, naA: 22, fa1: 84, fa2: 86, faA: -22, nl1: 180, nl2: 180, nlA: 6, fl1: 180, fl2: 180, flA: -6, nf: 210, ff: 210 }) ] },
 
-  bentrow: { dur: 1600, asym: 0.45, weight: { t: 'bar' }, poses: [
-    P({ x: 84, y: 92, t: 58.7, ht: -20, na1: -9.1, na2: 16.6, naA: 10, fa1: -9.1, fa2: 16.6, faA: -10,
-        nl1: -12, nl2: 4, fl1: -14, fl2: 6, nlA: 8, flA: -8, nf: 95, ff: 95 }),
-    P({ x: 84, y: 92, t: 58.7, ht: -20, na1: -74.3, na2: 45.3, naA: 10, fa1: -74.3, fa2: 45.3, faA: -10,
-        nl1: -12, nl2: 4, fl1: -14, fl2: 6, nlA: 8, flA: -8, nf: 95, ff: 95 }) ] },
+  bentrow: { plant: true, focus: 'elbow', dur: 1600, asym: 0.45, weight: { t: 'bar' }, poses: [
+    P({ x: 74, y: 94, t: 43.5, ht: -25, na1: 0.7, na2: 12.1, naA: 90, fa1: 0.7, fa2: 12.1, faA: -90, nl1: 30, nl2: 9, nlA: 6, fl1: 30, fl2: 9, flA: -6, nf: 90, ff: 90 }),
+    P({ x: 76, y: 93.3, t: 43.5, ht: -25, na1: 44.4, na2: -25, naA: 141.3, fa1: 44.4, fa2: -25, faA: -141.3, nl1: 27.5, nl2: 6.5, nlA: 6, fl1: 27.5, fl2: 6.5, flA: -6, nf: 90, ff: 90 }),
+    P({ x: 77.6, y: 92.8, t: 43.5, ht: -25, na1: 68.3, na2: -25.8, naA: 158.2, fa1: 68.3, fa2: -25.8, faA: -158.2, nl1: 25.5, nl2: 4.5, nlA: 6, fl1: 25.5, fl2: 4.5, flA: -6, nf: 90, ff: 90 }) ] },
 
-  uprightrow: { dur: 1400, asym: 0.45, weight: { t: 'bar' }, poses: [
-    P({ t: 2, na1: 5, na2: 5, naA: 20, fa1: 5, fa2: 5, faA: -20 }),
-    P({ t: 2, na1: 88, na2: -30, naA: 20, fa1: 88, fa2: -30, faA: -20 }) ] },
+  uprightrow: { plant: true, focus: 'shoulder', dur: 1400, asym: 0.45, weight: { t: 'bar' }, poses: [
+    P({ x: 92.2, y: 90.2, t: 0.3, ht: -0.1, na1: 9, na2: 9, naA: 30.5, fa1: 9, fa2: 9, faA: -30.5, nl1: -1, nl2: -3, nlA: 4, fl1: -1, fl2: -3, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 91.5, y: 90.2, t: 0.3, ht: -0.1, na1: 62.1, na2: -35.6, naA: 33.7, fa1: 62.1, fa2: -35.6, faA: -33.7, nl1: -0.3, nl2: -2.3, nlA: 4, fl1: -0.3, fl2: -2.3, flA: -4, nf: 90, ff: 90 }),
+    P({ x: 91.7, y: 90.2, t: 0.5, ht: -0.1, na1: 91.5, na2: -45.9, naA: 45, fa1: 91.5, fa2: -45.9, faA: -45, nl1: -0.5, nl2: -2.5, nlA: 4, fl1: -0.5, fl2: -2.5, flA: -4, nf: 90, ff: 90 }) ] },
 
-  plank: { dur: 2600, asym: 0.5, lying: true, props: [{ t: 'mat', x: 26, w: 130 }], poses: [
-    P({ x: 88, y: 123, t: 81, ht: -35, na1: 18, na2: 85, naA: 15, fa1: 14, fa2: 81, faA: -15,
-        nl1: -63, nl2: -75, fl1: -60, fl2: -72, nlA: -8, flA: 8, nf: -90, ff: -88 }),
-    P({ x: 88, y: 121, t: 81, ht: -35, na1: 18, na2: 85, naA: 15, fa1: 14, fa2: 81, faA: -15,
-        nl1: -63, nl2: -75, fl1: -60, fl2: -72, nlA: -8, flA: 8, nf: -90, ff: -88 }) ] },
+  plank: { focus: 'hip', dur: 2600, asym: 0.5, lying: true, props: [{ t: 'mat', x: 26, w: 130 }], poses: [
+    P({ x: 88, y: 123.7, t: 80.8, ht: 0, na1: 0, na2: 90, naA: 0, fa1: 0, fa2: 90, faA: 0, nl1: -80.8, nl2: -80.8, nlA: 4, fl1: -80.8, fl2: -80.8, flA: -4, nf: 9.2, ff: 9.2 }),
+    P({ x: 87.5, y: 124.9, t: 78.8, ht: 0, na1: 2, na2: 90, naA: 0, fa1: 2, fa2: 90, faA: 0, nl1: -78.8, nl2: -80.8, nlA: 4, fl1: -78.8, fl2: -80.8, flA: -4, nf: 9.2, ff: 9.2 }) ] },
 };
 
 /* ---- Figure v5: a more human body with worked-muscle colours. -------------
@@ -1108,7 +1135,7 @@ function frameFor(ex, mode) {
     for (const k of ['hd', 'shN', 'shF', 'ne', 'nh', 'fe', 'fh', 'hipN', 'hipF', 'nk', 'na', 'fkn', 'fan', 'nf', 'ff']) {
       const q = proj(j[k]); add(q[0], q[1], k === 'hd' ? 9 : 8); }
     if (ex.weight && ex.weight.t === 'bar') {
-      const an = ex.weight.at === 'sh' ? j.shM : ex.weight.at === 'hip' ? j.hipM : null;
+      const an = barAnchor(j, ex.weight);
       if (mode === 'side') { const q = an ? proj(an) : proj(j.nh); add(q[0], q[1], 9); }
       else if (isDiag(mode)) { const ps = an ? [[an[0], an[1], 26], [an[0], an[1], -26]] : [[j.nh[0], j.nh[1], j.nh[2] + 8], [j.fh[0], j.fh[1], j.fh[2] - 8]];
         for (const q of ps.map(proj)) add(q[0], q[1], 8); }
@@ -1123,6 +1150,7 @@ function frameFor(ex, mode) {
     if (pr.t === 'tread' && mode !== 'over') { add(mode === 'side' ? 48 : 70, FLOOR + 6); add(mode === 'side' ? 143 : 130, 111); }
     if (pr.t === 'pullbar' && mode !== 'over') add(100, pr.y - 4);
     if (pr.t === 'seat' && mode === 'side') { add(pr.x - 16, pr.y); add(pr.x + 16, FLOOR); }
+    if (pr.t === 'curlbench' && mode === 'side') for (const v of pr.pts) { add(v[0], v[1]); add(v[0], FLOOR); }
   }
   if (mode === 'side' || mode === 'front') add(x0, FLOOR + 3);
   const pad = 6, AR = 200 / 152;

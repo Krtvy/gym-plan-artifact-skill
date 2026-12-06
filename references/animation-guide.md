@@ -72,7 +72,13 @@ scaling z; that makes forward-reaching limbs splay sideways. Widen the pose.
 | `naA, faA` | near/far arm **azimuth**: 0 = sagittal plane, positive rotates toward +z. Far limbs mirror with the opposite sign |
 | `nl1, nl2, nlA` / `fl1, fl2, flA` | legs, same scheme |
 | `nf, ff` | foot angle (default 90 = flat forward) |
+| `sh` | shoulder shrug (raises the shoulder girdle; the shrug uses 0 → 5) |
 | `gz` | optional grip half-width: swings both arms sideways about the shoulders (lengths kept) so the hands sit at z = ±gz. Use it for anything gripping one bar or handle while the arms swing (rdl 17 = just outside the thighs, kbswing 2 = hands together), with arm azimuth 0 and signed elevation, so the grip never slides mid-rep |
+
+**Every key pose must carry the same optional fields.** The motion layer
+blends the fields of the first key; a `gz` or `sh` present on one key and
+missing on another turns into NaN. `P()` also fills a missing `x, y` with the
+standing hip (90, 90), so build placements from `P(o).x`, never `o.x || 0`.
 
 **Azimuth sign trap:** the lateral component is `sin(elevation)·sin(azimuth)`,
 so with a NEGATIVE elevation you need a NEGATIVE azimuth to send the near limb
@@ -112,12 +118,16 @@ pressing wants flare that *changes* between keyframes (bench ∓75 at the chest 
 ## Scenery and equipment
 
 Static props, drawn behind the figure, each with a per-camera form:
-`bench {x,w,y}`, `seat {x,y,back}`, `tread`, `pullbar {y}`, `mat {x,w}`,
-`frame {x}`, `dipbar {y}`. In the diagonal camera they are 3D boxes and bars
+`bench {x,w,y,z}` (`z` moves the pad across the body: the one-arm row uses
+−11 so the dumbbell hangs clear beside it), `seat {x,y,back}`, `curlbench {pts}`
+(an angled pad drawn along a polyline of top-surface points, for the prone leg
+curl), `tread`, `pullbar {y}`, `mat {x,w}`, `frame {x}`, `dipbar {y}`. In the diagonal camera they are 3D boxes and bars
 (`propShapes`); bars nearer the camera than the lifter (the near dip bar) are
 lifted above the body. Moving equipment tracks joints: `db`, `db1`, `bar`
-(hand-to-hand; `at:'sh'` puts it across the shoulders), `cable {a:[x,y]}`,
-`sled`, `pad`. The side camera shows a bar **end-on: one plate** with the bar
+(hand-to-hand; `at:'sh'` puts it across the shoulders, `at:'back'` on the
+upper back in the high-bar position, tilting with the torso, `at:'hip'` across
+the hips; `barAnchor()` is the one place these are computed), `cable {a:[x,y]}`,
+`sled` (the plate lies flat against the soles), `pad`. The side camera shows a bar **end-on: one plate** with the bar
 end as its hub, because the near plate hides the far one. In the diagonal
 camera plates are ellipses and each weight is drawn inside the arm group of the
 hand that holds it, so it layers like that hand.
@@ -155,8 +165,35 @@ When a pose needs fixing, solve it rather than eyeballing it. The tools in
 search, print `P({...})` lines to paste):
 `solve-poses-step1.js` / `step2.js` (walk, bench), `solve-rdl.js` (ankles
 fixed, soft knees, vertical shins, bar over mid-foot and touching the legs) and
-`solve-kbswing.js` (same, plus whole-body centre of mass over mid-foot).
+`solve-kbswing.js` (same, plus whole-body centre of mass over mid-foot), and
+one solver per family for the rest of the library: `solve-legs-standing.js`
+(squats, lunge, calf raise), `solve-leg-machines.js` (leg press, extension,
+curl), `solve-presses.js`, `solve-pulls.js`, `solve-arms.js`, `solve-core.js`
+and `solve-extras.js` (push-up, pull-up, dip, shrug, hip thrust, face pull,
+leg raise, bent-over row, upright row). Each file's header lists its research
+targets. They share `solve-lib.js`: Winter's segment masses for the centre of
+mass, `armIK` and `planeIK` (two-link arm in one vertical plane), `place`
+(pin a joint to a point), `grid` (exhaustive search) and `smooth` (rewrites
+arm angles so neighbouring keys never spin the long way round).
 Run each as `node references/tools/<tool>.js .`.
+
+**Rig limits the solvers work around:** each arm bends in one vertical
+plane, so a forearm pointing forward with the elbow flared back cannot be
+drawn (the machine chest press shows tucked elbows); the torso is one rigid
+piece (a crunch pivots at the hips); the head only tilts; the wrist does not
+turn (a hammer curl looks like a curl).
+
+### Pose sources
+
+Squat depth and ankle range (ECU squat review; high-bar vs low-bar review,
+PubMed 28570490), lunge step length (Riemann 2013, PubMed 23584319), calf
+raise range (PMC4483433), leg press depth (Escamilla 2001, PubMed 11528346),
+leg extension arcs (Graves 1989, PubMed 2927306), prone leg curl 0-90° with the
+hip at ~30° (Maeo 2021, PMC7969179), incline bench at 30° (Rodriguez-Ridao
+2020, PMC7579505), overhead triceps position (Maeo 2023, PubMed 35819335),
+front pulldown (PubMed 19855327), segment masses (Winter, Biomechanics and
+Motor Control of Human Movement). The rest follow standard coaching positions
+plus balance physics.
 
 ## Verifying
 

@@ -28,7 +28,7 @@ Tap a set number as you finish it and a rest timer starts by itself. Ticks survi
 so you can lock your phone between sets. The whole page is one self contained file with no network
 calls, and it renders in light or dark theme.
 
-## Two camera angles
+## Camera angles
 
 ![Side and front views](docs/side-and-front.png)
 
@@ -87,7 +87,11 @@ it look human rather than mechanical:
    treadmill belt at one steady speed. The bench press keeps a fixed grip, touches the lower chest
    and keeps the forearms near vertical. The Romanian deadlift and kettlebell swing keep the feet
    planted and the body balanced over the middle of the foot, with the bar sliding down the legs and
-   the hands fixed on the bar. Other poses are still hand tuned.
+   the hands fixed on the bar. Since then every pose in the library has been re-solved from research
+   targets: joint ranges from studies where they exist (squat depth, lunge step length, leg curl and
+   leg extension ranges, bench incline, overhead triceps work), standard coaching positions where
+   they do not, and physics everywhere (planted feet, balance over the foot, a hanging body settling
+   under the bar). The solver scripts live in `references/tools/`, one per exercise family.
 6. **Worked muscles and a diagonal camera (v5).** Each exercise colours its main and helper muscles
    on the body. A third camera looks from a diagonal (from the head end for lying exercises), and
    the side view shows a barbell end on, with one plate, the way a real camera sees it.
