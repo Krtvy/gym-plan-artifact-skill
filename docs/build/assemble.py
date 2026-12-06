@@ -4,11 +4,11 @@ import sys
 kind, arg = sys.argv[1], sys.argv[2]
 B = 'docs/build/'
 rd = lambda f: open(f, encoding='utf-8').read()
-head = rd(B + 'guide-head.html')
+head = rd('assets/page/head.html')
 lib = rd('assets/rig.js') + rd('assets/cue-data.js')
 if kind == 'guide':
     head = head.replace('<html>', '<html data-theme="%s">' % arg, 1)
-    print(head + '<script>' + lib + rd(B + 'guide-app.js') + '</script></body></html>')
+    print(head + '<script>' + lib + rd(B + 'sample-plan.js') + rd('assets/page/app.js') + '</script></body></html>')
 else:
     i = head.index('<style>', head.index('</style>'))
     style = head[i + 7:head.index('</style>', i)]          # the guide's own figure styles

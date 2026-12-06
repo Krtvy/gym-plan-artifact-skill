@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}</style></head><body>
 <meta charset="utf-8">
-<title>Sample Workout Guide</title>
+<title>Workout Guide</title>
 <style>
   :root {
     --bg: #EEF1EF; --surface: #FFFFFF; --stage: #F3F7F4;
@@ -61,7 +61,7 @@
   .dayrow { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
   .reset { font-family: var(--disp); text-transform: uppercase; letter-spacing: .08em;
            font-size: 11.5px; font-weight: 600; color: var(--mut); background: var(--surface);
-           border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px;
+           border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; min-height: 40px;
            cursor: pointer; flex-shrink: 0; }
   .reset:hover { color: var(--accent); border-color: var(--accent); }
   .reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -71,11 +71,14 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
           overflow: hidden; display: flex; flex-direction: column; }
-  .stage { background: var(--stage); border-bottom: 1px solid var(--line); position: relative; }
-  .views { position: absolute; top: 8px; right: 8px; display: flex; border: 1px solid var(--line);
+  .stage { background: var(--stage); border-bottom: 1px solid var(--line); position: relative;
+           display: flex; flex-direction: column; }
+  /* Camera switch sits in its own row above the drawing, so it never covers
+     a bar or cable, and each button is a full thumb target. */
+  .views { order: -1; align-self: flex-end; margin: 8px 8px 0; display: flex; border: 1px solid var(--line);
            border-radius: 999px; overflow: hidden; background: var(--surface); }
   .vbtn { font-family: var(--disp); text-transform: uppercase; font-size: 11px;
-          letter-spacing: .08em; font-weight: 600; padding: 4px 10px; border: 0;
+          letter-spacing: .08em; font-weight: 600; padding: 0 14px; min-height: 36px; border: 0;
           background: transparent; color: var(--mut); cursor: pointer; }
   .vbtn.on { background: var(--accent); color: #fff; }
   .vbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -149,16 +152,28 @@
   .ovl-arc { fill: none; stroke: var(--accent); stroke-width: 1.1; }
   .ovl-arrow { fill: var(--accent); }
   @media (prefers-reduced-motion: reduce) { .tab { transition: none; } }
+
+  /* Supersets and circuits: one banded block, rest lives on the header. */
+  .group { grid-column: 1 / -1; border-left: 3px solid var(--accent); border-radius: 14px;
+           background: color-mix(in srgb, var(--accent-soft) 55%, transparent); padding: 12px; }
+  .group.circuit { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 9%, transparent); }
+  .grouphead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 2px 12px; }
+  .gtag { font-family: var(--disp); text-transform: uppercase; font-weight: 700; letter-spacing: .06em;
+          font-size: 15px; color: var(--accent); }
+  .circuit .gtag { color: var(--warn); }
+  .gnote { flex-basis: 100%; margin: 2px 0 0; color: var(--mut); font-size: 14px; }
+  .group .sets { margin: 0; }
+  .chip.load { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+  .note { margin: 0; font-size: 14px; color: var(--warn); font-weight: 600; }
 </style>
 <div class="wrap">
+  <!-- Filled from PLAN in the plan file, so this shell never changes per plan. -->
   <header class="top">
-    <p class="eyebrow">Sample plan · 3 day split</p>
-    <h1>Workout Guide</h1>
-    <p class="intro">Push, pull and legs, each once a week. Every exercise shows the
-    coaching cues a trainer would give you, plus the movement itself.
-    Tap a set number as you finish it and the rest clock starts on its own.</p>
+    <p class="eyebrow" id="p-eyebrow"></p>
+    <h1 id="p-title">Workout Guide</h1>
+    <p class="intro" id="p-intro"></p>
   </header>
   <div id="tabs" class="tabs" role="tablist" aria-label="Workout days"></div>
   <main id="app"></main>
-  <footer class="foot">Form first. If a rep breaks form, the set is over. Sip water between sets.</footer>
+  <footer class="foot" id="p-foot"></footer>
 </div>
