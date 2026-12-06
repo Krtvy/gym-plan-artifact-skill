@@ -134,11 +134,11 @@ hand that holds it, so it layers like that hand.
   picked, or set `focus: 'knee' | 'elbow' | 'hip' | 'shoulder'` on the entry),
   an arc on that joint in side view, and an arrow for the bar or hips that fades
   in pauses. Style hooks `.ovl-txt`, `.ovl-arc` (stroke, no fill), `.ovl-arrow`.
-- Style hooks (the full CSS block is in SKILL.md step 5): body `--body`,
-  `--bodyfar`, shading stops `.sh-lit/.sh-mid/.sh-dark` (+`.far`), `.gap`
+- Style hooks (the full CSS block is in SKILL.md step 5): skin `--skin`,
+  `--skinfar`, shading stops `.sh-lit/.sh-mid/.sh-dark` (+`.far`), `.gap`
   (stroke = stage background), muscles `.mus.main`, `.mus.help`, `.musg.far`;
   equipment `.iron` (+`.faint`), `.barline`, `.cable`, `.prop`, `.prop-top`,
-  `.floor`, `.floorp`. Side and diagonal views tint far limbs (`--bodyfar`);
+  `.floor`, `.floorp`. Side and diagonal views tint far limbs (`--skinfar`);
   front and overhead use one tone for both sides.
 
 ## Motion layer (v4)

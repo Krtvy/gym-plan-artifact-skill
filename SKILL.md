@@ -118,14 +118,14 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
      `--accent` to the page palette):
 
      ```css
-     :root { --body:#b9c0c6; --bodyfar:#dde1e4; --mus-main:#e0452b; --mus-help:#f5a26f; }
-     @media (prefers-color-scheme: dark) { :root { --body:#9aa3ab; --bodyfar:#4f585f; --mus-main:#ff5a3c; --mus-help:#f0a070; } }
+     :root { --skin:#b9c0c6; --skinfar:#dde1e4; --mus-main:#e0452b; --mus-help:#f5a26f; }
+     @media (prefers-color-scheme: dark) { :root { --skin:#9aa3ab; --skinfar:#4f585f; --mus-main:#ff5a3c; --mus-help:#f0a070; } }
      .gap { fill:none; stroke:var(--stage-bg); stroke-width:1.6; stroke-linejoin:round; }   /* = stage background */
-     .skin { stroke:none; } .nose { fill:var(--body); }
-     .sh-lit { stop-color:color-mix(in srgb, var(--body) 62%, white); } .sh-mid { stop-color:var(--body); }
-     .sh-dark { stop-color:color-mix(in srgb, var(--body) 70%, black); }
-     .sh-lit.far { stop-color:color-mix(in srgb, var(--bodyfar) 70%, white); } .sh-mid.far { stop-color:var(--bodyfar); }
-     .sh-dark.far { stop-color:color-mix(in srgb, var(--bodyfar) 82%, black); }
+     .skin { stroke:none; } .nose { fill:var(--skin); }
+     .sh-lit { stop-color:color-mix(in srgb, var(--skin) 62%, white); } .sh-mid { stop-color:var(--skin); }
+     .sh-dark { stop-color:color-mix(in srgb, var(--skin) 70%, black); }
+     .sh-lit.far { stop-color:color-mix(in srgb, var(--skinfar) 70%, white); } .sh-mid.far { stop-color:var(--skinfar); }
+     .sh-dark.far { stop-color:color-mix(in srgb, var(--skinfar) 82%, black); }
      .mus { opacity:.92; } .mus.main { fill:var(--mus-main); } .mus.help { fill:var(--mus-help); } .musg.far { opacity:.55; }
      .iron { fill:var(--iron); } .iron.faint { fill:var(--figfar); } .barline { stroke:var(--fig); } .cable { stroke:var(--figfar); }
      .prop { fill:var(--prop); stroke:var(--prop); } .prop-top { fill:color-mix(in srgb, var(--prop) 70%, white); stroke:none; }

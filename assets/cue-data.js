@@ -117,7 +117,7 @@ const EX = {
     breath: 'Exhale on the row', tempo: '1 s pull · 2 s lower' },
 
   rdl: { name: 'Romanian Deadlift', target: 'Hamstrings · Glutes · Back', anim: 'rdl',
-    cues: ['Soft knees, bar close to the thighs', 'Push the hips straight back', 'Flat back, chest proud, all rep', 'Feel the stretch, then stand tall'],
+    cues: ['Overhand grip, hands just outside the thighs', 'Soft knees, push the hips straight back', 'Bar slides down the legs, flat back', 'Stop just below the knees, then stand tall'],
     mistakes: ['Rounding the back to reach lower', 'Bending the knees into a squat'],
     breath: 'Inhale down, exhale stand', tempo: '3 s down · 1 s up' },
 
