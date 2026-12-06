@@ -64,9 +64,9 @@ on your phone and take it to the gym.
 
 There is no stock footage and no video anywhere in this project. Every figure is drawn in code.
 
-The rig in `assets/rig.js` is a skeleton with real joint angles. Each exercise is stored as two or
-three key positions, and the animator moves between them. Three decisions do most of the work of
-making it look human rather than mechanical:
+The rig in `assets/rig.js` is a skeleton with real joint angles. Each exercise is stored as a few
+key positions, and the animator moves between them. These decisions do most of the work of making
+it look human rather than mechanical:
 
 1. **Filled shapes, not lines.** Limbs are drawn as tapered filled polygons with discs at the
    joints, so an arm gets thinner toward the wrist the way a real arm does. Drawing limbs as thick
@@ -76,6 +76,16 @@ making it look human rather than mechanical:
 3. **Real three dimensional joints.** Every limb carries a sideways angle as well as a forward
    angle, which is what makes the front camera possible and what lets a bench press show its elbow
    flare.
+4. **A motion layer (v4).** The body does not move as one block. The hips lead, the chest and
+   head follow a moment later, and the hands settle last, using a spring per joint group. Each rep
+   pauses at the start, lowers at a steady pace and drives back up faster. The shoulders rise with
+   each breath, and the feet stay planted.
+5. **Poses solved from measured data.** The walk uses real gait angles and keeps the feet on the
+   treadmill belt at one steady speed. The bench press keeps a fixed grip, touches the lower chest
+   and keeps the forearms near vertical. Other poses are still hand tuned.
+
+An optional overlay shows the live angle of the working joint (for example "KNEE 63°") and an
+arrow for which way the bar or hips are moving.
 
 `references/animation-guide.md` documents the pose format, the geometry, the sign conventions and
 the trap that catches people (angles must stay numerically continuous, so write 210 rather than

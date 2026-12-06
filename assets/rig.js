@@ -1,4 +1,4 @@
-/* gym-plan-artifact animation rig v3 — 3D-jointed vector human with side and
+/* gym-plan-artifact animation rig v4 — 3D-jointed vector human with side and
    front camera views.
    Conventions (degrees): limb elevation angles are ABSOLUTE — 0 = straight
    down, 90 = forward (+x), 180 = up, negative = backward. Each limb also has
@@ -244,63 +244,293 @@ function makeWeight(svg, w, mode) {
   return null;
 }
 
-/* Animator. Ping-pong through the pose list with whole-pass easing, or a
-   seamless forward loop when `cyclic` (gait etc.). `asym` sets what fraction
-   of the cycle the forward pass takes — real lifting is asymmetric: a slow
-   eccentric and a faster concentric (e.g. asym 0.6 = descent takes 60%).
-   `view` is 'side' or 'front'; a `lying` exercise renders its front view from
-   overhead (see the camera notes at the top). */
-function makeAnimator(svg, ex, view) {
+/* gym-plan-artifact motion layer v4 — makes the ANIMS key poses move like a
+   person instead of a puppet. Same inputs as v3 (an ANIMS entry), same output
+   (a pose object for setPose), so the pose library is untouched.
+
+   What it adds, and why:
+   1. Smooth path through the key poses (Catmull-Rom spline), so a movement
+      never brakes at an in-between pose. In v3 the walk stopped dead at each
+      of its 4 keys; reps had a kink at every middle key.
+   2. Rep rhythm. A rep is: pause at the start pose, forward pass, short
+      turnaround, return pass. The slower pass (the lowering phase) cruises at
+      a steady speed; the faster pass uses a minimum-jerk curve, the profile
+      measured in real human reaching (Flash & Hogan 1985).
+   3. Overlap and follow-through. Torso, head and arms follow their target
+      through a spring (second-order system: f = speed in Hz, z = damping).
+      Forearms are looser than upper arms, so the hand settles last. Legs and
+      hips stay exact: they carry the body and keep the feet planted.
+   4. Breathing. The shoulder girdle rises on the inhale and settles on the
+      exhale, timed to the lift: inhale on the lowering pass, exhale on effort.
+   5. Planted feet. When every key pose agrees on where the ankle is, the hips
+      are nudged each frame so the ankle stays exactly there (spline blending
+      of joint angles otherwise lets feet skate a little). */
+
+const MOTION = {
+  springs: [
+    { keys: ['t'], f: 3.2, z: 0.8 },                    // torso trails the hips
+    { keys: ['ht'], f: 2.4, z: 0.62 },                  // head trails the torso
+    { keys: ['na1', 'fa1', 'naA', 'faA'], f: 3.0, z: 0.72 },  // upper arms
+    { keys: ['na2', 'fa2'], f: 2.5, z: 0.62 } ],        // forearms: loosest
+  holdStart: 0.14,   // fraction of a rep paused at the start pose
+  holdEnd: 0.05,     // fraction spent turning around at the far pose
+  slowdown: 1.4,     // reps gain pauses, so stretch the cycle to keep the speed
+  cruiseRamp: 0.3,   // slow pass: fraction of time spent speeding up / slowing
+  breath: 0.9,       // shoulder rise on a full breath, canvas units
+  plantTol: 1.5,     // key-pose ankle spread under which feet count as planted
+  step: 1 / 240 };   // spring sub-step, seconds
+
+/* Second-order spring (t3ssel8r, "Giving Personality to Procedural
+   Animations using Math"). Stable for any frame time via the k2 clamp. */
+function makeSpring(f, z, x0) {
+  const k1 = z / (Math.PI * f), k2 = 1 / ((2 * Math.PI * f) ** 2);
+  let y = x0, yd = 0;
+  return (T, x) => {
+    const k2s = Math.max(k2, T * T / 2 + T * k1 / 2, T * k1);
+    y += T * yd; yd += T * (x - y - k1 * yd) / k2s; return y;
+  };
+}
+
+const minJerk = t => t * t * t * (10 - 15 * t + 6 * t * t);
+/* Speed ramps up smoothly, cruises, ramps down: a controlled lowering. */
+function cruise(t) {
+  const a = MOTION.cruiseRamp, v = 1 / (1 - a), k = a / Math.PI;
+  if (t < a) return v * (t / 2 - k / 2 * Math.sin(Math.PI * t / a));
+  if (t > 1 - a) return 1 - cruise(1 - t);
+  return v * (a / 2 + (t - a));
+}
+const catmull = (p0, p1, p2, p3, t) => 0.5 * (2 * p1 + (p2 - p0) * t
+  + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t);
+
+function makeMotion(ex) {
+  const poses = ex.poses, n = poses.length, keys = Object.keys(poses[0]);
+  const cyc = !!ex.cyclic;
+  const cycleMs = cyc ? ex.dur : ex.dur * MOTION.slowdown;
+  const h0 = MOTION.holdStart, h1 = MOTION.holdEnd, move = 1 - h0 - h1;
+  const asym = ex.asym == null ? 0.5 : ex.asym;
+  const fwd = asym * move, back = move - fwd;
+  /* The slower pass is the lowering (eccentric) one whichever way the key
+     poses run, so it gets the cruise profile and the faster one min-jerk. */
+  const easeF = fwd > back ? cruise : minJerk, easeB = back > fwd ? cruise : minJerk;
+  const inhaleOnFwd = fwd >= back;
+  const at = i => poses[cyc ? ((i % n) + n) % n : Math.max(0, Math.min(n - 1, i))];
+
+  function path(q) {                      // q in pose-index units
+    const i = Math.floor(q), t = q - i, o = {};
+    const a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2);
+    for (const k of keys) o[k] = catmull(a[k], b[k], c[k], d[k], t);
+    return o;
+  }
+  function progress(u) {                  // 0..1 along the pose list
+    if (u < h0) return 0;
+    if (u < h0 + fwd) return easeF((u - h0) / fwd);
+    if (u < h0 + fwd + h1) return 1;
+    return 1 - easeB((u - h0 - fwd - h1) / back);
+  }
+  /* 0 = empty lungs, 1 = full. Walking breathes every two strides. */
+  function breath(u) {
+    if (cyc) return 0.5 - 0.5 * Math.cos(Math.PI * u);
+    const sm = t => t * t * (3 - 2 * t);
+    const endFwd = h0 + fwd, endTurn = endFwd + h1;
+    if (inhaleOnFwd) return u < endFwd ? sm(u / endFwd)
+      : u < endTurn ? 1 : 1 - sm((u - endTurn) / (1 - endTurn));
+    return u < h0 ? 1 : u < endFwd ? 1 - sm((u - h0) / fwd)
+      : u < endTurn ? 0 : sm((u - endTurn) / (1 - endTurn));
+  }
+  function raw(u, withBreath) {
+    const p = cyc ? path(u * n) : path(progress(u) * (n - 1));
+    if (withBreath) p.sh = (p.sh || 0) + MOTION.breath * breath(u);
+    return p;
+  }
+
+  /* Planted feet: do all key poses put the near ankle in the same spot? */
+  let anchor = null;
+  if (!cyc) {
+    const ank = poses.map(p => fk3(p).na);
+    const spread = Math.max(...ank.map(a => Math.hypot(a[0] - ank[0][0], a[1] - ank[0][1])));
+    /* `plant: true` on an ANIMS entry forces it for exercises whose key
+       poses disagree slightly but whose balance survives the hip nudge
+       (checked by eye). Never force it where the nudge would move the body's
+       weight past the toes (rdl, kbswing): fix those poses instead. */
+    if (ex.plant || spread < MOTION.plantTol) anchor = ank[0];
+  }
+  function plant(p) {
+    if (!anchor) return p;
+    const a = fk3(p).na;
+    p.x += anchor[0] - a[0]; p.y += anchor[1] - a[1];
+    return p;
+  }
+
+  /* Live state: springs per channel group, created fresh by reset(). */
+  let sp = null;
+  function reset() {
+    const p0 = raw(0, true);
+    sp = [];
+    for (const g of MOTION.springs) for (const k of g.keys)
+      if (k in p0) sp.push([k, makeSpring(g.f, g.z, p0[k])]);
+    /* Pre-roll one full cycle so the first visible frame is already in the
+       steady rhythm, with no start-up wobble. */
+    const steps = Math.ceil(cycleMs / 1000 / MOTION.step);
+    for (let i = 1; i <= steps; i++) advance(i / steps % 1, MOTION.step);
+  }
+  function advance(u, dt) {
+    const p = raw(u, true);
+    let left = Math.min(dt, 0.25);
+    const vals = {};
+    do {                                  // T = 0 just reads the spring
+      const T = Math.min(MOTION.step, left); left -= T;
+      for (const [k, s] of sp) vals[k] = s(T, p[k]);
+    } while (left > 1e-9);
+    for (const [k] of sp) p[k] = vals[k];
+    return plant(p);
+  }
+  return {
+    cycleMs,
+    reset,
+    frame: (u, dt) => advance(u, dt),
+    /* Reduced-motion still: mid-way through the forward pass, no springs. */
+    still: () => plant(raw(cyc ? 0.1 : h0 + fwd * 0.6, false)),
+  };
+}
+
+/* Animator: same handles as v3 (start/stop/still). `view` is 'side' or
+   'front'; a `lying` exercise renders its front view from overhead. Pass
+   { overlay: true } as the 4th argument for the degree readout and arrow. */
+function makeAnimator(svg, ex, view, opts) {
   const mode = view === 'front' ? (ex.lying ? 'over' : 'front') : 'side';
   drawProps(svg, [{ t: 'floor' }].concat(ex.props || []), mode);
   const setPose = makeFigure(svg, mode);
   const weight = makeWeight(svg, ex.weight, mode);
-  const poses = ex.poses, n = poses.length;
-  const ease = t => 0.5 - 0.5 * Math.cos(Math.PI * t);
-  const blend = (a, b, t) => { const o = {}; for (const k in a) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
-  function sample(u) {
-    if (ex.cyclic) { const q = u * n, i = Math.floor(q) % n;
-      return blend(poses[i], poses[(i + 1) % n], ease(q - Math.floor(q))); }
-    const fwd = ex.asym == null ? 0.5 : ex.asym;
-    const s = u < fwd ? ease(u / fwd) : 1 - ease((u - fwd) / (1 - fwd));
-    const q = s * (n - 1), i = Math.min(Math.floor(q), n - 2);
-    return blend(poses[i], poses[i + 1], q - i);
-  }
-  let raf = null, t0 = null;
-  const show = p => { const j = setPose(p); if (weight) weight(j); };
+  const mo = makeMotion(ex);
+  const ovl = opts && opts.overlay ? makeOverlay(svg, ex, mode) : null;
+  let raf = null, t0 = null, last = null;
+  const show = (p, dt = 0) => { const j = setPose(p); if (weight) weight(j); if (ovl) ovl(j, dt); };
   function frame(ts) {
-    if (t0 === null) t0 = ts;
-    show(sample(((ts - t0) % ex.dur) / ex.dur));
+    if (t0 === null) { t0 = ts; last = ts; mo.reset(); }
+    const dt = (ts - last) / 1000;
+    show(mo.frame(((ts - t0) % mo.cycleMs) / mo.cycleMs, dt), dt);
+    last = ts;
     raf = requestAnimationFrame(frame);
   }
   return {
     start() { if (!raf) raf = requestAnimationFrame(frame); },
     stop() { if (raf) { cancelAnimationFrame(raf); raf = null; t0 = null; } },
-    still() { show(sample(ex.cyclic ? 0.1 : (ex.asym == null ? 0.3 : ex.asym * 0.6))); }
+    still() { show(mo.still()); }
+  };
+}
+
+/* ---- Coaching overlay (optional): live joint angle + motion arrow ---------
+   Degree readout (corner of the stage) + an arc on the joint: the true 3D angle of the joint that works hardest in the
+   lift (auto-picked as the one whose angle changes most across the key poses;
+   `focus: 'hip'` etc. on an ANIMS entry overrides). The arc is drawn only in
+   the side view, where a projected angle is honest; other views show the
+   readout alone. Motion arrow: which way the bar (or the hips, when there is
+   no weight) is travelling right now. It fades out during pauses, so the
+   rhythm of the rep is visible too. Cyclic gaits get no arrow. */
+const OVERLAY_JOINTS = {
+  knee: j => [j.hipN, j.nk, j.na],
+  elbow: j => [j.shN, j.ne, j.nh],
+  hip: j => [j.shM, j.hipM, [j.nk[0], j.nk[1], 0]],
+  shoulder: j => [j.hipM, j.shM, [j.ne[0], j.ne[1], 0]] };
+function angle3(a, b, c) {
+  const u = [0, 1, 2].map(i => a[i] - b[i]), v = [0, 1, 2].map(i => c[i] - b[i]);
+  const d = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...u) * Math.hypot(...v) || 1);
+  return Math.acos(Math.max(-1, Math.min(1, d))) * 180 / Math.PI;
+}
+function pickFocus(ex) {
+  if (ex.focus !== undefined) return ex.focus;
+  const js = ex.poses.map(fk3);
+  let best = null, range = 25;             // under 25° of change: no label
+  for (const n in OVERLAY_JOINTS) {
+    const v = js.map(j => angle3(...OVERLAY_JOINTS[n](j)));
+    const r = Math.max(...v) - Math.min(...v);
+    if (r > range) { range = r; best = n; }
+  }
+  return best;
+}
+function makeOverlay(svg, ex, mode) {
+  const proj = projFor(mode), focus = pickFocus(ex);
+  const g = svgEl(svg, 'g', { class: 'ovl' });
+  const arc = focus && mode === 'side' ? svgEl(g, 'path', { class: 'ovl-arc' }) : null;
+  const txt = focus ? svgEl(g, 'text', { class: 'ovl-txt', x: 8, y: 14 }) : null;
+  /* No arrow from overhead: there the bar travels toward the camera and the
+     arrow would only show a misleading sideways drift. */
+  const pick = ex.cyclic || mode === 'over' ? null
+    : ex.weight ? (ex.weight.at === 'sh' ? j => j.shM : ex.weight.at === 'hip' ? j => j.hipM : j => j.nh)
+    : (() => { const h = ex.poses.map(p => fk3(p).hipM);
+        const span = Math.max(...h.map(q => Math.hypot(q[0] - h[0][0], q[1] - h[0][1])));
+        return span > 5 ? j => j.hipM : j => j.nh; })();
+  const arrow = pick ? svgEl(g, 'polygon', { class: 'ovl-arrow' }) : null;
+  let prev = null, vx = 0, vy = 0, peak = 1e-6;
+  const f1 = v => v.toFixed(1);
+  return function update(j, dt) {
+    if (focus) {
+      const [A, B, C] = OVERLAY_JOINTS[focus](j);
+      const deg = Math.round(angle3(A, B, C));
+      const a = proj(A), b = proj(B), c = proj(C);
+      const ua = Math.atan2(a[1] - b[1], a[0] - b[0]), uc = Math.atan2(c[1] - b[1], c[0] - b[0]);
+      let d = uc - ua; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      if (arc) arc.setAttribute('opacity', deg > 165 ? 0 : 1);  // no arc on a straight limb
+      if (arc && deg <= 165) { const r = 10, e0 = [b[0] + r * Math.cos(ua), b[1] + r * Math.sin(ua)],
+          e1 = [b[0] + r * Math.cos(ua + d), b[1] + r * Math.sin(ua + d)];
+        arc.setAttribute('d', `M${f1(e0[0])},${f1(e0[1])}A${r},${r} 0 0 ${d > 0 ? 1 : 0} ${f1(e1[0])},${f1(e1[1])}`); }
+      /* Number lives in a fixed corner readout: a label chasing the joint
+         collides with benches, bars and the body somewhere in the library. */
+      txt.textContent = `${focus} ${deg}°`;
+    }
+    if (arrow) {
+      const p = proj(pick(j));
+      if (prev && dt > 0) {                 // smoothed screen velocity
+        const k = Math.min(1, dt / 0.08);
+        vx += ((p[0] - prev[0]) / dt - vx) * k; vy += ((p[1] - prev[1]) / dt - vy) * k;
+      }
+      prev = p;
+      const sp = Math.hypot(vx, vy); peak = Math.max(sp, peak * 0.999);
+      const op = sp < 6 ? 0 : Math.max(0, Math.min(1, (sp / peak - 0.12) / 0.3));
+      if (op < 0.02) { arrow.setAttribute('opacity', 0); return; }
+      const ux = vx / sp, uy = vy / sp, nx = -uy, ny = ux;
+      /* Park the arrow beside the body, never on it: sideways from the
+         tracked point, on the side away from the trunk (the hips themselves
+         get theirs behind the seat in side view, to the right in front). */
+      const ctr = proj(j.hipM), cs = proj(j.shM), mx = (ctr[0] + cs[0]) / 2;
+      const trunk = pick(j) === j.hipM || Math.abs(p[0] - mx) < 6;
+      const side = trunk ? (mode === 'side' ? -1 : 1) : Math.sign(p[0] - mx);
+      const gap = 22 + (ex.weight && ex.weight.t === 'bar' && mode === 'side' ? 16 : 0);
+      const sd = (p[0] + side * gap < 12 || p[0] + side * gap > 188) ? -side : side;
+      const ox = p[0] + sd * gap, oy = p[1], L = 8, H = 4.5, W = 1.4, HW = 4;
+      const pt = (a, b) => [ox + ux * a + nx * b, oy + uy * a + ny * b];
+      const P = [pt(-L, W), pt(L - H, W), pt(L - H, HW), pt(L, 0), pt(L - H, -HW), pt(L - H, -W), pt(-L, -W)];
+      arrow.setAttribute('points', P.map(q => f1(q[0]) + ',' + f1(q[1])).join(' '));
+      arrow.setAttribute('opacity', op.toFixed(2));
+    }
   };
 }
 
 /* ---- Pose library. dur = ms for one full cycle. `lying` marks exercises
-   performed horizontally, whose front view renders from overhead. ---- */
+   performed horizontally, whose front view renders from overhead. `plant`
+   forces planted feet (see the motion layer). walk, benchpress and dbbench
+   were re-solved in v4 from measured data (references/tools/solve-poses.js):
+   gait angles (Perry), bench bottom elbow and touch point (van den Tillaar &
+   Ettema; Starting Strength). Other entries are the v3 hand-tuned poses. ---- */
 const ANIMS = {
   walk: { dur: 1200, cyclic: true, props: [{ t: 'tread' }], poses: [
-    P({ x: 88, y: 90.5, t: 5, nl1: 20, nl2: 12, nf: 75, fl1: -18, fl2: 25, ff: 35,
-        na1: -15, na2: 18, fa1: 18, fa2: 50 }),
-    P({ x: 88, y: 89, t: 5, nl1: 0, nl2: 2, nf: 90, fl1: 8, fl2: 55, ff: 60,
-        na1: 2, na2: 35, fa1: 2, fa2: 38 }),
-    P({ x: 88, y: 90.5, t: 5, nl1: -18, nl2: 25, nf: 35, fl1: 20, fl2: 12, ff: 75,
-        na1: 18, na2: 50, fa1: -15, fa2: 18 }),
-    P({ x: 88, y: 89, t: 5, nl1: 8, nl2: 55, nf: 60, fl1: 0, fl2: 2, ff: 90,
-        na1: 2, na2: 38, fa1: 2, fa2: 35 }) ] },
+    P({ x: 88, y: 92.7, t: 5, ht: -2, nl1: 21.4, nl2: 17.4, nf: 104, fl1: -16.1, fl2: -48.1, ff: 48, na1: -13, na2: 1, fa1: 17, fa2: 51 }),
+    P({ x: 88, y: 90.8, t: 5, ht: -2, nl1: 13.8, nl2: -1.2, nf: 90, fl1: -4, fl2: -60, ff: 40, na1: -8.6, na2: 8.3, fa1: 12.6, fa2: 43.7 }),
+    P({ x: 88, y: 90.3, t: 5, ht: -2, nl1: -2.5, nl2: -9.5, nf: 90, fl1: 18, fl2: -44, ff: 62, na1: 2, na2: 26, fa1: 2, fa2: 26 }),
+    P({ x: 88, y: 90.1, t: 5, ht: -2, nl1: -15.5, nl2: -21.5, nf: 74, fl1: 25, fl2: 5, ff: 98, na1: 12.6, na2: 43.7, fa1: -8.6, fa2: 8.3 }),
+    P({ x: 88, y: 92.7, t: 5, ht: -2, nl1: -16.1, nl2: -48.1, nf: 48, fl1: 21.4, fl2: 17.4, ff: 104, na1: 17, na2: 51, fa1: -13, fa2: 1 }),
+    P({ x: 88, y: 90.8, t: 5, ht: -2, nl1: -4, nl2: -60, nf: 40, fl1: 13.8, fl2: -1.2, ff: 90, na1: 12.6, na2: 43.7, fa1: -8.6, fa2: 8.3 }),
+    P({ x: 88, y: 90.3, t: 5, ht: -2, nl1: 18, nl2: -44, nf: 62, fl1: -2.5, fl2: -9.5, ff: 90, na1: 2, na2: 26, fa1: 2, fa2: 26 }),
+    P({ x: 88, y: 90.1, t: 5, ht: -2, nl1: 25, nl2: 5, nf: 98, fl1: -15.5, fl2: -21.5, ff: 74, na1: -8.6, na2: 8.3, fa1: 12.6, fa2: 43.7 }) ] },
 
-  squat: { dur: 2100, asym: 0.58, poses: [
+  squat: { dur: 2100, asym: 0.58, plant: true, poses: [
     P({ t: 6, na1: 80, na2: 83, naA: 20, fa1: 77, fa2: 80, faA: -20 }),
     P({ x: 86, y: 98, t: 18, na1: 80, na2: 83, naA: 20, fa1: 77, fa2: 80, faA: -20,
         nl1: 42, nl2: -14, fl1: 40, fl2: -12, nlA: 12, flA: -12 }),
     P({ x: 80, y: 117, t: 34, na1: 80, na2: 83, naA: 20, fa1: 77, fa2: 80, faA: -20,
         nl1: 85, nl2: -32, fl1: 83, fl2: -30, nlA: 18, flA: -18, nf: 95, ff: 95 }) ] },
 
-  backsquat: { dur: 2300, asym: 0.58, weight: { t: 'bar', at: 'sh', dy: -4 }, poses: [
+  backsquat: { dur: 2300, asym: 0.58, plant: true, weight: { t: 'bar', at: 'sh', dy: -4 }, poses: [
     P({ t: 6, na1: -35, na2: -155, naA: -40, fa1: -38, fa2: -158, faA: 40 }),
     P({ x: 86, y: 98, t: 18, na1: -35, na2: -155, naA: -40, fa1: -38, fa2: -158, faA: 40,
         nl1: 42, nl2: -14, fl1: 40, fl2: -12, nlA: 12, flA: -12 }),
@@ -309,21 +539,21 @@ const ANIMS = {
 
   benchpress: { dur: 1900, asym: 0.6, lying: true, props: [{ t: 'bench', x: 50, w: 80, y: 116 }],
     weight: { t: 'bar' }, poses: [
-    P({ x: 96, y: 112, t: -88, ht: 8, na1: -172, na2: -174, naA: -8, fa1: -170, fa2: -172, faA: 8,
-        nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }),
-    P({ x: 96, y: 112, t: -88, ht: 8, na1: -95, na2: -168, naA: -45, fa1: -93, fa2: -166, faA: 45,
-        nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }),
-    P({ x: 96, y: 112, t: -88, ht: 8, na1: -30, na2: -165, naA: -75, fa1: -28, fa2: -163, faA: 75,
-        nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }) ] },
+    P({ x: 96, y: 112, t: -88, ht: 8,
+        na1: -160, na2: -160, naA: -90, fa1: -160, fa2: -160, faA: 90, nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }),
+    P({ x: 96, y: 112, t: -88, ht: 8,
+        na1: -107, na2: -194, naA: -111, fa1: -107, fa2: -194, faA: 111, nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }),
+    P({ x: 96, y: 112, t: -88, ht: 8,
+        na1: -68, na2: -186, naA: -125, fa1: -68, fa2: -186, faA: 125, nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }) ] },
 
   dbbench: { dur: 1900, asym: 0.6, lying: true, props: [{ t: 'bench', x: 50, w: 80, y: 116 }],
     weight: { t: 'db' }, poses: [
-    P({ x: 96, y: 112, t: -88, ht: 8, na1: -172, na2: -174, naA: -8, fa1: -170, fa2: -172, faA: 8,
-        nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }),
-    P({ x: 96, y: 112, t: -88, ht: 8, na1: -95, na2: -168, naA: -45, fa1: -93, fa2: -166, faA: 45,
-        nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }),
-    P({ x: 96, y: 112, t: -88, ht: 8, na1: -30, na2: -165, naA: -75, fa1: -28, fa2: -163, faA: 75,
-        nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }) ] },
+    P({ x: 96, y: 112, t: -88, ht: 8,
+        na1: -160, na2: -160, naA: -90, fa1: -160, fa2: -160, faA: 90, nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }),
+    P({ x: 96, y: 112, t: -88, ht: 8,
+        na1: -107, na2: -194, naA: -111, fa1: -107, fa2: -194, faA: 111, nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }),
+    P({ x: 96, y: 112, t: -88, ht: 8,
+        na1: -68, na2: -186, naA: -125, fa1: -68, fa2: -186, faA: 125, nl1: 74, nl2: 14, fl1: 70, fl2: 17, nlA: 10, flA: -10, nf: 100, ff: 100 }) ] },
 
   inclinepress: { dur: 1800, asym: 0.45, props: [{ t: 'seat', x: 96, y: 108, back: -48 }],
     weight: { t: 'db' }, poses: [
