@@ -8,13 +8,13 @@ builds you one page: every exercise gets the cues a trainer would actually say, 
 usually make, breathing and tempo, and a looping animation of the movement you can watch from the
 side, the front or a diagonal, with the muscles it works coloured on the body.
 
-![Back squat, bench press and lateral raise animating, with the working joint angle shown](docs/demo.gif)
+![Back squat, bench press and lateral raise animating, with the working joint angle shown](docs/demo-v7.gif)
 
 ## What you get
 
 <table><tr>
-<td><img src="docs/guide-light-v5.1.png" alt="A generated guide in the light theme"></td>
-<td><img src="docs/guide-dark-v5.1.png" alt="The same guide in the dark theme"></td>
+<td><img src="docs/guide-light-v7.png" alt="A generated guide in the light theme"></td>
+<td><img src="docs/guide-dark-v7.png" alt="The same guide in the dark theme"></td>
 </tr></table>
 
 The screenshots use a made-up push, pull and legs plan.
@@ -36,7 +36,7 @@ calls, and it renders in light or dark theme.
 
 ## Camera angles
 
-![Back squat and bench press from the side, front and diagonal cameras](docs/camera-views.png)
+![Back squat and bench press from the side, front and diagonal cameras](docs/camera-views-v7.png)
 
 The figure is posed in three dimensions, so the same exercise renders from any of three angles. The
 front view is the one that shows whether your knees are tracking out and how wide your elbows are
@@ -49,7 +49,7 @@ the head end, where a spotter would stand.
 
 ## The animation library
 
-![All 44 animations in the library, seen from the diagonal camera](docs/animation-library-v6.png)
+![All 44 animations in the library, seen from the diagonal camera](docs/animation-library-v7.png)
 
 All 44 animations, each one a still from the diagonal camera. The images in this README are drawn by
 the skill's own code: `bash dev/readme-images/make-images.sh` rebuilds every one of them (it needs Google
@@ -112,11 +112,12 @@ The rig in `assets/rig.js` is a skeleton with real joint angles. Each exercise i
 key positions, and the animator moves between them. These decisions do most of the work of making
 it look human rather than mechanical:
 
-1. **A shaded, muscular body (v5).** Each limb has a curved outline with real muscle shapes (the
-   calf bulges behind the shin, the quad in front of the thigh), the torso has a waist and wide
-   shoulders, and every part is shaded like a 3D form. A thin outline separates parts that overlap,
-   and parts are drawn in depth order, so the front view no longer looks like one blob. The camera
-   zooms to fit each exercise.
+1. **A lean, shredded body (v7).** Each limb has a curved outline with real muscle shapes (the
+   calf bulges behind the shin, the quad in front of the thigh), the torso is a V with a tight
+   waist, and every part is shaded like a 3D form. Thin definition lines with soft grooves mark the
+   chest, abs, obliques, serratus, shoulder blades, quads and calves. One dark outline runs around
+   the whole body, so it reads as one body rather than separate parts, and parts are drawn in depth
+   order. The camera zooms to fit each exercise.
 2. **Asymmetric timing.** Real lifting is not symmetrical. You lower a weight slowly and drive it
    back up faster. Each exercise sets what fraction of the loop the lowering phase takes.
 3. **Real three dimensional joints.** Every limb carries a sideways angle as well as a forward

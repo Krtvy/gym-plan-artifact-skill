@@ -1,12 +1,12 @@
-# Animation guide: authoring and fixing poses (rig v5)
+# Animation guide: authoring and fixing poses (rig v7)
 
 Read this when an exercise is missing from `ANIMS` in `assets/rig.js`, or a
 movement looks wrong in the preview.
 
 ## How the body is drawn
 
-The figure (`makeFigure`, v5) is built from **filled, shaded shapes, never
-stroked lines**:
+The figure (`makeFigure`, v7: a lean, shredded mannequin) is built from **filled, shaded
+shapes**, with thin definition lines drawn over them:
 
 - **Profiles, not trapezoids.** `PROF` gives each limb half-widths at stations
   along the bone, separately for the front (`ant`) and back (`post`) side, so a
@@ -16,8 +16,27 @@ stroked lines**:
   Catmull-Rom curves with round joint caps.
 - **Shading.** Every part has its own linear gradient (lit edge, mid, shadow),
   re-aimed each frame across the part toward a fixed light from the upper left.
-- **Separation.** A thin outline in the stage colour (`.gap`) sits under each
-  part, so overlapping limbs read as separate forms instead of one blob.
+- **One body outline.** Every part's shape is also stroked thick in one layer
+  (`.outl`) under the whole figure, so only the outer edge of the body shows a
+  dark outline and the parts read as one body. Where a limb crosses in front of
+  the body, its group's soft line (`.gap`) separates it. The torso has no soft
+  line in the front and diagonal cameras, so the hips blend into the thighs.
+  Thighs and upper arms are drawn over the shin and forearm, so knees and
+  elbows read as one bend.
+- **Definition (v7).** `DEF` (limbs, `[s, f]` along the bone and across its
+  half-width) and `TDEF` (torso, `[s, k]`) hold muscle lines: chest edge, abs,
+  obliques, serratus, shoulder blades, quad sweep, kneecap, calf. Each draws as
+  a thin line (`.det`) over a soft groove (`.grv`); limb lines are fainter
+  (`.lim`). `TSH` adds form shadows under the chest and shoulder blades
+  (`.shade`). Limb lines stay few, short and curved: long straight ones read as
+  trouser creases.
+- **Body details.** The deltoid is a cap over the top of the upper arm
+  (`DELT` profile) that tapers into it. Fists have a thumb and knuckle lines,
+  shoes a dark sole (`.sole`) and laces, and the head a jaw, chin and ear in
+  profile, blended toward an egg shape as the face turns to the camera. The
+  torso is a V: broad chest, tight waist, a pelvis that curves into the groin,
+  and a trapezius slope up to the neck. Muscle patches swell mid-belly and
+  taper at their ends (`belly`).
 - **Depth order.** The side camera draws far limbs, torso, near limbs. The
   front, overhead and diagonal cameras sort the five groups (two arms, two
   legs, torso) by distance to the camera every frame.
@@ -164,8 +183,9 @@ with the rig, for when you need to change it:
   an arc on that joint in side view, and an arrow for the bar or hips that fades
   in pauses. Style hooks `.ovl-txt`, `.ovl-arc` (stroke, no fill), `.ovl-arrow`.
 - Style hooks (all defined in `assets/page/head.html`; keep them if you restyle): skin `--skin`,
-  `--skinfar`, shading stops `.sh-lit/.sh-mid/.sh-dark` (+`.far`), `.gap`
-  (stroke = stage background), muscles `.mus.main`, `.mus.help`, `.musg.far`;
+  `--skinfar`, shading stops `.sh-lit/.sh-mid/.sh-dark` (+`.far`), body outline `.outl`,
+  soft overlap line `.gap`, definition `.det`, `.grv` (+`.lim`, `.far`), `.shade`, `.sole`,
+  muscles `.mus.main`, `.mus.help`, `.musg.far`;
   equipment `.iron` (+`.faint`), `.barline`, `.cable`, `.prop`, `.prop-top`,
   `.floor`, `.floorp`. Side and diagonal views tint far limbs (`--skinfar`);
   front and overhead use one tone for both sides.
