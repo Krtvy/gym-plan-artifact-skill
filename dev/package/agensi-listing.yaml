@@ -1,3 +1,5 @@
+# Display name on the listing (typed into the Agensi form; not a frontmatter field):
+# Gym Plan to Animated Workout Guide
 summary: Turns any workout plan into a phone friendly gym guide, with an animated demo of every exercise, trainer style form cues, set ticks and an automatic rest timer.
 version: 1.0.0
 tags:
