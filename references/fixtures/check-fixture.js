@@ -31,11 +31,11 @@ const ok = (cond, what, got) => { console.log((cond ? '  pass  ' : '  FAIL  ') +
   await cmd('Page.enable'); await cmd('Runtime.enable');
 
   /* helpers that run in the page */
-  const H = `var cards = [...document.querySelectorAll('.card')];
+  const H = `var cards = [...document.querySelectorAll('#panel-t1 .card')];
     var byNum = n => cards.find(c => c.querySelector('.num').textContent === n);
     var pill = (el, s) => el.querySelectorAll('.setpill')[s];
     var tap = (el, s) => pill(el, s).click();
-    var head = () => document.querySelectorAll('.group');`;
+    var head = () => document.querySelectorAll('#panel-t1 .group');`;
 
   for (const [W, Hh, mobile] of [[1280, 900, false], [375, 667, true], [430, 932, true]]) {
     console.log(`\n${W} x ${Hh}${mobile ? ' (phone)' : ''}`);
@@ -44,7 +44,7 @@ const ok = (cond, what, got) => { console.log((cond ? '  pass  ' : '  FAIL  ') +
     await js('localStorage.clear()'); await load();
 
     ok(await js(`${H} cards.map(c => c.querySelector('.num').textContent).join(',')`) === '1,2.1,2.2,3,4.1,4.2,4.3,5',
-      'card numbers 1, 2.1, 2.2, 3, 4.1, 4.2, 4.3, 5', await js(`[...document.querySelectorAll('.num')].map(n => n.textContent).join(',')`));
+      'card numbers 1, 2.1, 2.2, 3, 4.1, 4.2, 4.3, 5', await js(`[...document.querySelectorAll('#panel-t1 .num')].map(n => n.textContent).join(',')`));
     ok(await js(`${H} [...head()].every(g => g.querySelectorAll('.grouphead .chip.rest').length === 1 && g.querySelectorAll('.card .chip.rest').length === 0)`),
       'each group has one rest chip, on its header, none on members');
     ok(await js(`${H} byNum('5').querySelector('.chip.strong').textContent`) === '3 × AMRAP', '3 × AMRAP shown verbatim');
@@ -70,7 +70,21 @@ const ok = (cond, what, got) => { console.log((cond ? '  pass  ' : '  FAIL  ') +
     await js(`document.querySelector('.reset').click()`);
     ok(await js(`document.querySelectorAll('.setpill.on').length`) === 0 && await js(`localStorage.getItem('format-stress-test-progress-v1')`) === '{}', 'Clear ticks empties the day');
 
-    const btn = await js(`(() => { const out = []; document.querySelectorAll('.stage').forEach(st => {
+    /* plan overrides, no-rest items and session ticks (day 2) */
+    ok((await js(`${H} byNum('1').querySelectorAll('.meta > div')[1].textContent`)).includes('3-1-1-0'), 'tempo override shows on the back squat card');
+    await js(`document.getElementById('tab-t2').click()`);
+    const D2 = `var c2 = [...document.querySelectorAll('#panel-t2 .card')];`;
+    ok(await js(`${D2} c2.length === 2 && document.querySelectorAll('#panel-t2 .sessrow .setpill').length === 2`), 'day 2: 2 cards, 2 session pills');
+    ok(await js(`${D2} !c2[0].querySelector('.chip.rest')`), "rest: '' shows no rest chip");
+    await js(`${D2} c2[0].querySelector('.setpill').click()`); ok(await js(restText) === 'none', "rest: '' tick starts no clock", await js(restText));
+    await js(`${D2} c2[1].querySelector('.setpill').click()`); ok(await js(restText) === 'Rest 0:30', 'wall sit tick starts Rest 0:30', await js(restText));
+    await js(`document.querySelector('#panel-t2 .sessrow .setpill').click()`);
+    ok(await js(restText) === 'Rest 0:30', 'a session tick starts no clock (wall sit clock still running)', await js(restText));
+    await js(`document.querySelector('#panel-t2 .reset').click()`);
+    ok(await js(`document.querySelectorAll('#panel-t2 .setpill.on').length`) === 0, 'Clear ticks empties day 2, session ticks included');
+    await js(`document.getElementById('tab-t1').click()`);
+
+    const btn = await js(`(() => { const out = []; document.querySelectorAll('section.day.show .stage').forEach(st => {
         const v = st.querySelector('.views').getBoundingClientRect(), s = st.querySelector('svg').getBoundingClientRect();
         st.querySelectorAll('.vbtn').forEach(b => out.push({ h: b.getBoundingClientRect().height, above: v.bottom <= s.top + 0.5 })); });
         return out; })()`);

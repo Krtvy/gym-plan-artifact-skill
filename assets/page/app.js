@@ -6,9 +6,13 @@
 
    The plan file defines (see references/fixtures/format-stress-test.js):
      const PLAN = { title, eyebrow, intro, foot, defRest: '60-90 s', storeKey: '<name>-progress-v1' };
-     const DAYS = [{ id, tab, title, sub, warmup?, items: [...] }];
-   An item is { ex, sets, rest?, load?, note?, name?, cues? } (name and cues
-   override the EX entry for this plan's variant) or a group
+     const DAYS = [{ id, tab, title, sub, warmup?, sessions?, items: [...] }];
+   defRest: '' means the plan gives no default rest: cards without their own
+   rest show no rest chip and start no clock (rest: '' does the same for one item). sessions: 2 (for "do this twice
+   a day") adds session ticks to the day header instead of duplicating cards.
+   An item is { ex, sets, rest?, load?, note?, name?, cues?, mistakes?,
+   breath?, tempo?, target? } (name onward override the EX entry for this
+   plan, e.g. the coach's tempo column) or a group
    { group: 'superset' | 'circuit', label, rest, rounds?, note?, items: [...] }.
    Exercises missing from cue-data.js: add EX.<key> = {...} in the plan file.
 
@@ -16,7 +20,7 @@
    own rest (the plan's rest, else PLAN.defRest). In a superset only the LAST
    member's ticks start the shared group rest. A circuit has no member ticks:
    its round pills sit on the group header and each round starts the rest. */
-const DEF_REST = PLAN.defRest || '60-90 s';
+const DEF_REST = PLAN.defRest === undefined ? '60-90 s' : PLAN.defRest;
 const STORE_KEY = PLAN.storeKey || 'workout-progress-v1';
 for (const [id, v] of [['p-title', PLAN.title], ['p-eyebrow', PLAN.eyebrow], ['p-intro', PLAN.intro], ['p-foot', PLAN.foot]]) {
   const e = document.getElementById(id); if (e && v) e.textContent = v; else if (e && !v && id !== 'p-title') e.remove();
@@ -116,10 +120,11 @@ function card(it, grid, num, key, dayId, groupRest) {
   const base = EX[it.ex];
   if (!base || !ANIMS[base.anim]) { console.error('No cue data or animation for', it.ex); return; }
   const anim = ANIMS[base.anim], mus = muscleLegend(anim);
-  const ex = Object.assign({}, base, it.name ? { name: it.name } : {}, it.cues ? { cues: it.cues } : {});
+  const ex = Object.assign({}, base);
+  for (const f of ['name', 'cues', 'mistakes', 'breath', 'tempo', 'target']) if (it[f]) ex[f] = it[f];
   const inCircuit = groupRest && groupRest.circuit;
   const nSets = inCircuit ? 0 : setCount(it.sets);
-  const restTxt = it.rest || DEF_REST;
+  const restTxt = it.rest !== undefined ? it.rest : DEF_REST;
   const el = document.createElement('article'); el.className = 'card';
   el.innerHTML =
     '<div class="stage"><svg viewBox="0 0 200 152" role="img" aria-label="Animation: ' + esc(ex.name) + '"></svg>' +
@@ -133,7 +138,7 @@ function card(it, grid, num, key, dayId, groupRest) {
     '<div class="titlerow"><span class="num">' + num + '</span><h3>' + esc(ex.name) + '</h3></div>' +
     '<div class="chips"><span class="chip strong">' + esc(it.sets) + '</span>' +
     (it.load ? '<span class="chip load">' + esc(it.load) + '</span>' : '') +
-    (groupRest ? '' : '<span class="chip rest">Rest ' + esc(restTxt) + '</span>') +
+    (groupRest || !restTxt ? '' : '<span class="chip rest">Rest ' + esc(restTxt) + '</span>') +
     '<span class="chip target">' + esc(ex.target) + '</span></div>' +
     (it.note ? '<p class="note">' + esc(it.note) + '</p>' : '') +
     pillRow(nSets, 'Sets completed for ' + ex.name) +
@@ -170,11 +175,11 @@ function card(it, grid, num, key, dayId, groupRest) {
 function renderItem(it, grid, n, dayId) {
   if (!it.group) return card(it, grid, n, dayId + ':' + n, dayId);
   const circuit = it.group === 'circuit';
-  const gRest = it.rest || DEF_REST;
+  const gRest = it.rest !== undefined ? it.rest : DEF_REST;
   const box = document.createElement('div'); box.className = 'group ' + it.group;
   box.innerHTML = '<div class="grouphead"><span class="gtag">' + (circuit ? 'Circuit' : 'Superset') + ' ' + esc(it.label) + '</span>' +
     (it.rounds ? '<span class="chip strong">' + it.rounds + ' rounds</span>' : '') +
-    '<span class="chip rest">Rest ' + esc(gRest) + '</span>' +
+    (gRest ? '<span class="chip rest">Rest ' + esc(gRest) + '</span>' : '') +
     (circuit ? pillRow(it.rounds, 'Rounds completed') : '') +
     (it.note ? '<p class="gnote">' + esc(it.note) + '</p>' : '') + '</div>';
   const inner = document.createElement('div'); inner.className = 'grid'; box.appendChild(inner);
@@ -206,9 +211,12 @@ DAYS.forEach((d, di) => {
   sec.setAttribute('role', 'tabpanel'); sec.setAttribute('aria-labelledby', 'tab-' + d.id); sec.setAttribute('tabindex', '0');
   sec.innerHTML = '<div class="dayhead"><div class="dayrow"><h2>' + esc(d.title) + '</h2>' +
     '<button class="reset" type="button">Clear ticks</button></div>' +
-    '<p>' + esc(d.sub) + '</p>' + (d.warmup ? '<p class="warmup">' + esc(d.warmup) + '</p>' : '') + '</div>';
+    '<p>' + esc(d.sub) + '</p>' + (d.warmup ? '<p class="warmup">' + esc(d.warmup) + '</p>' : '') +
+    (d.sessions > 1 ? '<div class="sessrow"><p class="label">Sessions done today</p>' + pillRow(d.sessions, 'Sessions done today') + '</div>' : '') + '</div>';
   const grid = document.createElement('div'); grid.className = 'grid'; sec.appendChild(grid);
   d.items.forEach((it, i) => renderItem(it, grid, i + 1, d.id));
+  if (d.sessions > 1) (painters[d.id] = painters[d.id] || []).push(
+    pillsFor(sec.querySelector('.sessrow'), d.id + ':sessions', d.sessions, () => null));
   sec.querySelector('.reset').addEventListener('click', () => {
     for (const k of Object.keys(done)) if (k.startsWith(d.id + ':')) delete done[k];
     save(); stopTimer();

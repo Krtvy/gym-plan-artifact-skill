@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: physio-knee-rehab
+expected_outcome: |
+  A home rehab guide that keeps the physio's prescription exactly: holds stay in
+  seconds, no weights, sets or rests are added (only the wall sit rests, 30 s),
+  and nothing is upgraded into a gym lift. "2x per day" is one tab with session
+  ticks. The calf stretch and icing are text lines, not cards. The only addition
+  is the standard safety line. The final message says which exercises use an
+  approximate animation.

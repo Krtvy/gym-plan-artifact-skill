@@ -3,7 +3,8 @@
 `format-stress-test.js` is a synthetic one-day plan file that exercises every
 structure in `../plan-formats.md`: percentage loading, a superset, a drop-set
 note, a three-movement circuit with rounds, an AMRAP prescription, a name
-override, a warm-up line, and the rest formats `3 min`, `2 min`, `90 s`,
+override, a tempo override, a warm-up line, a twice-a-day session day, an item
+with no rest, and the rest formats `3 min`, `2 min`, `90 s`,
 `60 s between rounds` and the plan default `60-90 s`.
 
 Rebuild it with the real page after any change to `assets/page/` or the plan
@@ -34,6 +35,11 @@ Expected when rendered:
 - The circuit members have no set pills. The header has 3 round pills, and
   each round tick starts `Rest 1:00`.
 - Ticks survive a reload; **Clear ticks** empties the day and stops the clock.
+- The back squat card's tempo reads the plan's `3-1-1-0` override.
+- Day 2 (`sessions: 2`) has 2 session pills in its header and no duplicated
+  cards. The leg raise (`rest: ''`) has no rest chip and starts no clock; the
+  wall sit starts `Rest 0:30`; a session tick starts no clock; Clear ticks
+  empties the day, session ticks included.
 - The Side / Front / Diagonal buttons sit in a row above the drawing, at least
   36 px tall, and never cover the figure or equipment. No sideways scroll at
   375 px wide.

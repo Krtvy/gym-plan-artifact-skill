@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: whatsapp-supersets-rpe
+expected_outcome: |
+  A three-day guide (Mon, Wed, Fri). The bike warm-up and the stretching appear as
+  text lines, not cards. Incline dumbbell press and cable fly are one superset with
+  a single 90 s rest. The finisher is a 3-round circuit with a 1 min rest. RPE 8
+  and 80% show as load chips, the drop set and AMRAP as notes, bench rest as 3 min,
+  and everything else defaults to 60-90 s. The page is built from assets/page.

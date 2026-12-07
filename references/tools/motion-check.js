@@ -1,9 +1,14 @@
 /* Regression check for the rig + motion layer. Runs every ANIMS entry for two
    cycles at 60 fps through makeMotion and flags: NaN joints, joints sinking
    past the floor, single-frame jumps, and feet skating on entries that should
-   be planted.  Usage: node references/tools/motion-check.js <skill dir> */
+   be planted.
+   Usage: node references/tools/motion-check.js <skill dir> [plan.js]
+   With a plan file, poses it adds to ANIMS are checked too (cue-data.js is
+   loaded first so the plan's EX additions run). */
 const fs = require('fs'), vm = require('vm');
-const src = fs.readFileSync((process.argv[2] || '.') + '/assets/rig.js', 'utf8') + `
+const dir = process.argv[2] || '.', plan = process.argv[3];
+const src = fs.readFileSync(dir + '/assets/rig.js', 'utf8') +
+  (plan ? ';' + fs.readFileSync(dir + '/assets/cue-data.js', 'utf8') + ';' + fs.readFileSync(plan, 'utf8') : '') + `
 const J = ['hd','shM','ne','nh','fe','fh','nk','na','fkn','fan','nf','ff','hipM'];
 const out = [];
 for (const [k, ex] of Object.entries(ANIMS)) {

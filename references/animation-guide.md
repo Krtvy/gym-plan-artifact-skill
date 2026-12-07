@@ -202,25 +202,14 @@ plus balance physics.
 
 ## Verifying
 
-`node references/tools/motion-check.js .` runs every animation through the
-motion layer and fails on NaN joints, floor sinking, frame jumps or skating
-planted feet. Then, in the browser:
+`node references/tools/motion-check.js . [plan.js]` runs every animation
+(with a plan file, its new ones too) through the motion layer and fails on NaN
+joints, floor sinking, frame jumps or skating planted feet.
 
-`node --check` the assembled script, then run this in the preview console — it
-catches floor clipping, off-canvas limbs, and collapsed projections across the
-whole library before you ever look at a card:
-
-```js
-for (const [k, a] of Object.entries(ANIMS))
-  for (const mode of [a.lying ? 'over' : 'front', 'side', 'diagf', 'diagb']) {
-    const proj = projFor(mode);
-    // bounding box of every joint of every pose; flag y > 146, x outside
-    // 6..194, or width/height under ~24 (a collapsed or flat figure)
-  }
-```
-
-Standing exercises legitimately flag as narrow in the **side** camera (a curl
-seen from the side *is* a thin figure) — only treat narrowness as a bug in the
-front/over cameras. A faster whole-renderer check: build each entry with
-`makeAnimator(svg, a, view)` for all three views, call `still()`, and flag any
-attribute containing `NaN`. Tune pose numbers, not the renderer.
+`node references/tools/check-guide.js guide.html` then opens the built page in
+headless Chrome and draws every card in every view, failing on NaN, empty
+drawings, or the body or weights cut off at the frame edge. Do not judge poses
+by raw joint coordinates against a fixed line: the diagonal camera draws nearer
+points lower on purpose and each view is zoomed to fit, so a fixed threshold
+flags correct poses. Look at screenshots of new poses in all three views, and
+tune pose numbers, not the renderer.
