@@ -49,9 +49,9 @@ the head end, where a spotter would stand.
 
 ## The animation library
 
-![All 38 animations in the library, seen from the diagonal camera](docs/animation-library-v5.png)
+![All 44 animations in the library, seen from the diagonal camera](docs/animation-library-v6.png)
 
-All 38 animations, each one a still from the diagonal camera. The images in this README are drawn by
+All 44 animations, each one a still from the diagonal camera. The images in this README are drawn by
 the skill's own code: `bash docs/build/make-images.sh` rebuilds every one of them (it needs Google
 Chrome, Node 22 or newer and ffmpeg).
 
@@ -122,7 +122,7 @@ negative 150 or the limb spins the long way round).
 
 ## Adding an exercise
 
-38 movements ship with tuned poses. If a plan names something outside that set, the skill looks it
+44 movements ship with tuned poses. If a plan names something outside that set, the skill looks it
 up in `assets/exercise-library.json`, which holds 1,324 exercises with target muscles, equipment,
 instruction steps, a mapping to the closest bundled animation, and a flag marking work that has no
 form worth coaching.

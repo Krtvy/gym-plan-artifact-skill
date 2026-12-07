@@ -190,4 +190,34 @@ const EX = {
     cues: ['Elbows under the shoulders', 'One line: head, hips, heels', 'Squeeze glutes, brace the abs', 'Eyes on the floor, neck neutral'],
     mistakes: ['Hips sagging or piking up', 'Holding your breath'],
     breath: 'Slow, steady breathing throughout', tempo: 'Hold for time; stop when hips drop' },
+
+  arnold: { name: 'Arnold Press', target: 'Shoulders · Triceps', anim: 'arnold',
+    cues: ['Start at chin height, palms facing you', 'Swing elbows out to the sides', 'Turn palms forward as you press', 'Reverse the turn on the way down'],
+    mistakes: ['Arching the lower back to press', 'Rushing the turn instead of rotating smoothly'],
+    breath: 'Exhale up, inhale down', tempo: '2 s up · 2 s down' },
+
+  cablecross: { name: 'Cable Crossover', target: 'Chest · Front shoulders', anim: 'cablecross',
+    cues: ['Pulleys high, one step forward', 'Lean slightly forward, chest up', 'Soft elbows, keep the bend fixed', 'Sweep hands down to meet at waist'],
+    mistakes: ['Bending the elbows into a press', 'Letting the cables yank your arms back'],
+    breath: 'Exhale as your hands meet', tempo: '1 s in · squeeze · 2 s back' },
+
+  tke: { name: 'Terminal Knee Extension', target: 'Quads', anim: 'tke',
+    cues: ['Band behind the knee, anchored in front', 'Start with the knee slightly bent', 'Straighten fully against the band', 'Squeeze the thigh at the end'],
+    mistakes: ['Leaning the body back instead', 'Heel lifting off the floor'],
+    breath: 'Exhale as you straighten, inhale to bend', tempo: '1 s straighten · squeeze · 2 s back' },
+
+  wristcurl: { name: 'Wrist Curl', target: 'Forearms (wrist flexors)', anim: 'wristcurl',
+    cues: ['Forearms on thighs, palms up', 'Wrists just past your knees', 'Let the bar roll down slowly', 'Curl it up using only wrists'],
+    mistakes: ['Lifting the forearms off the thighs', 'Bouncing the bar at the bottom'],
+    breath: 'Exhale as you curl up, inhale down', tempo: '1 s up · 2 s down' },
+
+  revwristcurl: { name: 'Reverse Wrist Curl', target: 'Forearms (wrist extensors)', anim: 'revwristcurl',
+    cues: ['Forearms on thighs, palms down', 'Wrists just past your knees', 'Lift your knuckles toward the ceiling', 'Lower slowly, keep forearms still'],
+    mistakes: ['Going too heavy and jerking the bar', 'Lifting the elbows to help'],
+    breath: 'Exhale as you lift, inhale down', tempo: '1 s up · 2 s down' },
+
+  clamshell: { name: 'Clamshell', target: 'Glutes (side of hip)', anim: 'clamshell',
+    cues: ['Lie on your side, knees bent', 'Hips stacked, head on your arm', 'Keep your feet together', 'Lift the top knee, no hip roll'],
+    mistakes: ['Rolling the hips backward to lift higher', 'Letting the feet come apart'],
+    breath: 'Exhale as the knee opens, inhale to close', tempo: '1 s open · hold · 2 s close' },
 };

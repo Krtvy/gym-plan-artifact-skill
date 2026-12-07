@@ -24,8 +24,12 @@ zoomed to the movement. The v4 motion layer makes it move like a person: a
 smooth path through the keys, a real rep rhythm (pause, steady lowering, quicker
 drive), torso, head and arms trailing the hips on springs, breathing timed to the
 lift, and planted feet. An optional coaching overlay shows the live angle of the
-working joint and an arrow for the direction of travel. 38 common movements already have
-tuned poses in the `ANIMS` library. Reuse them; only author new poses for
+working joint and an arrow for the direction of travel. 44 common movements already have
+tuned poses in the `ANIMS` library, including Arnold press, cable crossover,
+banded terminal knee extension, wrist curls and the side-lying clamshell. The rig
+can turn the palms, bend the wrists, draw bands and two-pulley cables, and lie
+the body on its side, so draw those for real instead of noting that the figure
+cannot. Reuse them; only author new poses for
 exercises the library lacks (see `references/animation-guide.md`).
 
 **Do not swap this for stock exercise media.** The widely circulated exercise-GIF
