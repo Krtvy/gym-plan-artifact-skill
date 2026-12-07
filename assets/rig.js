@@ -1079,8 +1079,9 @@ const REGIONS = {
   biceps: [{ seg: 'uarm', side: 'ant', face: 'front', s: [.25, .85] }],
   triceps: [{ seg: 'uarm', side: 'post', face: 'back', s: [.15, .85] }],
   forearms: [{ seg: 'farm', side: 'both', face: 'both', s: [.04, .7] }],
-  delts: [] };   // drawn as the shoulder cap
+  delts: [{ seg: 'delt', side: 'both', face: 'both', s: [.05, .8] }] };
 
+const DELT = { at: [0, .3, .65, 1], ant: [4.2, 5.0, 4.7, 3.9], post: [4.2, 5.0, 4.7, 3.9] };
 const lerpProf = (at, vals, s) => { s = Math.max(0, Math.min(1, s));
   for (let i = 1; i < at.length; i++) if (s <= at[i]) {
     const t = (s - at[i - 1]) / (at[i] - at[i - 1]); return vals[i - 1] + (vals[i] - vals[i - 1]) * t; }
@@ -1112,14 +1113,12 @@ function openPath(pts) {
    the half-width, + = front of the limb in profile. `side` is used by the
    side and diagonal cameras, `flat` by the front and overhead ones. */
 const DEF = {
-  thigh: { side: [[[.2, -.05], [.5, .02], [.84, .18]], [[.86, .55], [.94, .8], [1, .55]],
-                  [[.3, .62], [.55, .5], [.8, .6]], [[.35, -.55], [.6, -.45], [.82, -.3]]],
-           flat: [[[.15, .18], [.5, .02], [.78, -.28], [.92, -.5]], [[.9, .38], [.99, 0], [.9, -.38]],
-                  [[.2, .55], [.5, .62], [.82, .5]], [[.62, -.2], [.74, -.62]]] },
-  shin: { side: [[[.1, -.2], [.3, -.6], [.6, -.3]], [[.14, .55], [.5, .5], [.85, .42]], [[.12, -.1], [.32, -.25]]],
-          flat: [[[.1, -.4], [.3, -.62], [.58, -.4]], [[.12, .2], [.5, .1], [.85, .05]], [[.12, .45], [.4, .5]]] },
-  uarm: { side: [[[.32, 0], [.6, -.06], [.88, .04]], [[.24, .9], [.34, .1], [.26, -.9]]],
-          flat: [[[.32, .1], [.6, 0], [.88, .05]], [[.24, .9], [.34, 0], [.24, -.9]]] },
+  /* Few, short, curved lines on the legs: long straight ones read as trouser creases. */
+  thigh: { side: [[[.24, -.05], [.5, .06], [.8, .26]], [[.86, .55], [.94, .8], [1, .55]], [[.34, .55], [.5, .4], [.66, .48]]],
+           flat: [[[.52, .05], [.74, -.22], [.9, -.5]], [[.9, .38], [.99, 0], [.9, -.38]], [[.22, .5], [.42, .62], [.62, .52]]] },
+  shin: { side: [[[.12, -.2], [.3, -.6], [.56, -.3]], [[.18, .5], [.42, .46]]],
+          flat: [[[.12, -.4], [.3, -.62], [.54, -.4]], [[.16, .3], [.42, .14]]] },
+  uarm: { side: [[[.45, 0], [.66, -.06], [.88, .04]]], flat: [[[.45, .1], [.66, 0], [.88, .05]]] },
   farm: { side: [[[.08, .3], [.45, -.1], [.85, -.1]]], flat: [[[.08, .3], [.45, -.1], [.85, -.1]]] },
   neck: { side: [[[.05, .55], [.95, -.45]]], flat: [] } };
 /* Torso: [s, k] points, s from hip (0) to shoulder (1), k a fraction of the
@@ -1263,6 +1262,7 @@ function makeFigure(svg, mode, ex) {
     paintPatches(p, list);
     const defs = DEF[segName] ? DEF[segName][flat ? 'flat' : 'side'] : [];
     const hw = (s, f) => flat ? fw(s) : lerpProf(pr.at, f >= 0 ? pr.ant : pr.post, s);
+    if (segName !== 'delt') { p.det.classList.add('lim'); p.grv.classList.add('lim'); }
     setDet(p, defs.map(l => openPath(l.map(([s, f]) => pt(s, 1, f * hw(s, f))))).join(''));
     return u;
   }
@@ -1402,8 +1402,11 @@ function makeFigure(svg, mode, ex) {
       setDet(p, openPath([q(.3, -2.1), q(2.3, -1.1), q(3.5, -.3)]) +
         [-1.2, .1, 1.4].map(c => openPath([q(3.5, c - .3), q(4.6, c)])).join('')); };
     hand(P5.fHand, P2(j.fhb), P2(j.fh), P2(j.fwr)); hand(P5.nHand, P2(j.nhb), P2(j.nh), P2(j.nwr));
-    const dRot = Math.atan2(tor.u[1], tor.u[0]);
-    blob(P5.nDelt, P2(j.shN), 5.3, 4.7, dRot, deltT); blob(P5.fDelt, P2(j.shF), 5.3, 4.7, dRot, deltT);
+    /* Deltoid: a cap over the top of the upper arm, from just above the
+       shoulder joint to about 40% down the arm, tapering into it. */
+    const delt = (p, sh, el) => { const dx = el[0] - sh[0], dy = el[1] - sh[1], L = Math.hypot(dx, dy) || 1e-6;
+      limb(p, [sh[0] - dx / L * 2.2, sh[1] - dy / L * 2.2], [sh[0] + dx * .4, sh[1] + dy * .4], DELT, 'delt'); };
+    delt(P5.nDelt, P2(j.shN), P2(j.ne)); delt(P5.fDelt, P2(j.shF), P2(j.fe));
     /* Depth order. Side: fixed far → near. Front: toward the viewer (+x)
        last. Overhead: toward the ceiling (−y) last. */
     if (flat || diag) {
