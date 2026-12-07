@@ -1094,6 +1094,47 @@ function smoothPath(pts) {
   return d + 'Z';
 }
 const polyPath = pts => 'M' + pts.map(p => f1(p[0]) + ',' + f1(p[1])).join('L') + 'Z';
+/* Smooth open path (Catmull-Rom), for definition lines. */
+function openPath(pts) {
+  const n = pts.length; let d = `M${f1(pts[0][0])},${f1(pts[0][1])}`;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
+    d += `C${f1(p1[0] + (p2[0] - p0[0]) / 6)},${f1(p1[1] + (p2[1] - p0[1]) / 6)} ` +
+         `${f1(p2[0] - (p3[0] - p1[0]) / 6)},${f1(p2[1] - (p3[1] - p1[1]) / 6)} ${f1(p2[0])},${f1(p2[1])}`;
+  }
+  return d;
+}
+/* Figure v7 detail: muscle definition lines, drawn thin over each part.
+   Limbs: [s, f] points, s along the bone (0 = upper joint), f a fraction of
+   the half-width, + = front of the limb in profile. `side` is used by the
+   side and diagonal cameras, `flat` by the front and overhead ones. */
+const DEF = {
+  thigh: { side: [[[.2, -.05], [.5, .02], [.84, .18]], [[.86, .55], [.94, .8], [1, .55]]],
+           flat: [[[.15, .18], [.5, .02], [.78, -.28], [.92, -.5]], [[.9, .38], [.99, 0], [.9, -.38]]] },
+  shin: { side: [[[.1, -.2], [.3, -.6], [.6, -.3]], [[.14, .55], [.5, .5], [.85, .42]]],
+          flat: [[[.1, -.4], [.3, -.62], [.58, -.4]], [[.12, .2], [.5, .1], [.85, .05]]] },
+  uarm: { side: [[[.32, 0], [.6, -.06], [.88, .04]]], flat: [[[.32, .1], [.6, 0], [.88, .05]]] },
+  farm: { side: [[[.08, .3], [.45, -.1], [.85, -.1]]], flat: [[[.08, .3], [.45, -.1], [.85, -.1]]] },
+  neck: { side: [[[.05, .55], [.95, -.45]]], flat: [] } };
+/* Torso: [s, k] points, s from hip (0) to shoulder (1), k a fraction of the
+   half-width. pair: drawn on both sides. Profile cameras: k > 0 is the chest
+   side, k < 0 the back. Front cameras: by the face the camera sees. */
+const TDEF = {
+  side: [{ p: [[.64, .2], [.63, .62], [.71, .98]] },                    // lower edge of the chest
+         { p: [[.48, .98], [.47, .74]] }, { p: [[.37, .98], [.36, .74]] }, { p: [[.26, .98], [.25, .76]] },  // abs
+         { p: [[.93, -.35], [.8, -.72], [.64, -.45]] },                 // shoulder blade
+         { p: [[.08, -.55], [.28, -.66], [.46, -.5]] }],                // lower back
+  front: [{ p: [[.13, 0], [.62, 0]] },                                  // centre line of the abs
+          { pair: true, p: [[.83, .03], [.67, .3], [.69, .74], [.8, .95]] },   // chest
+          { pair: true, p: [[.45, .05], [.46, .2], [.44, .3]] }, { pair: true, p: [[.34, .05], [.35, .2], [.33, .3]] },  // abs
+          { pair: true, p: [[.22, .34], [.38, .37], [.54, .36]] },       // sides of the abs
+          { pair: true, p: [[.2, .62], [.04, .24]] }],                   // hip lines
+  back: [{ p: [[.06, 0], [.96, 0]] },                                   // spine
+         { pair: true, p: [[.93, .18], [.82, .56], [.64, .4]] },        // shoulder blades
+         { pair: true, p: [[.3, .5], [.5, .62], [.72, .66]] },          // lats
+         { pair: true, p: [[.02, .04], [-.03, .6]] }] };                // glutes
+/* A worked-muscle patch is fullest mid-belly and narrows toward its ends. */
+const belly = t => .42 + .58 * Math.pow(Math.sin(Math.PI * Math.max(0, Math.min(1, t))), .6);
 
 let FIG_UID = 0;
 function makeFigure(svg, mode, ex) {
@@ -1108,6 +1149,12 @@ function makeFigure(svg, mode, ex) {
   let mir = 1, cur = null;
   const defs = svgEl(svg, 'defs', {});
   const root = svgEl(svg, 'g', { class: 'body5' });
+  /* One outline for the whole body: every part's shape stroked thick in a
+     layer under all of them, so only the outer edge of the figure shows it
+     and the parts read as one body. Where a limb crosses in front of the
+     body, its own soft line (.gap) separates it. */
+  const sil = svgEl(root, 'g', { class: 'sil' });
+  const shape = (p, d) => { p.base.setAttribute('d', d); p.gap.setAttribute('d', d); p.out.setAttribute('d', d); };
   const musc = ex && ex.muscles ? ex.muscles : { main: [], help: [] };
   const tier = m => musc.main.includes(m) ? 'main' : musc.help.includes(m) ? 'help' : null;
   /* One shading gradient per part, re-aimed every frame across its width. */
@@ -1123,9 +1170,10 @@ function makeFigure(svg, mode, ex) {
   /* A body part: gap outline underneath, shaded base, muscle patches. */
   function part(group, id, cls) {
     const g = grad(id, cls);
-    return { g, gap: svgEl(group.under, 'path', { class: 'gap' }),
+    return { g, gap: svgEl(group.under, 'path', { class: 'gap' }), out: svgEl(sil, 'path', { class: 'outl', fill: 'none' }),
       base: svgEl(group.body, 'path', { class: 'skin ' + cls, fill: `url(#${uid + id})` }),
-      mus: svgEl(group.body, 'g', { class: 'musg ' + cls }) };
+      mus: svgEl(group.body, 'g', { class: 'musg ' + cls }),
+      det: svgEl(group.body, 'path', { class: 'det ' + cls, fill: 'none', stroke: '#000', 'stroke-opacity': .3, 'stroke-width': .5 }), cls };
   }
   function group(name) {
     const g = svgEl(root, 'g', { 'data-part': name });
@@ -1134,13 +1182,19 @@ function makeFigure(svg, mode, ex) {
   const side = cls => flat ? 'near' : cls;
   const G = { fLeg: group('fLeg'), fArm: group('fArm'), torso: group('torso'), nLeg: group('nLeg'), nArm: group('nArm') };
   const P5 = {
-    fThigh: part(G.fLeg, 'ft', side('far')), fShin: part(G.fLeg, 'fs', side('far')), fFoot: part(G.fLeg, 'ff', side('far')),
-    fUarm: part(G.fArm, 'fu', side('far')), fFarm: part(G.fArm, 'fa', side('far')), fHand: part(G.fArm, 'fh', side('far')),
+    /* Lower limb parts first, so the thigh and upper arm end over them like
+       a real knee and elbow instead of the lower part capping the joint. */
+    fShin: part(G.fLeg, 'fs', side('far')), fFoot: part(G.fLeg, 'ff', side('far')), fThigh: part(G.fLeg, 'ft', side('far')),
+    fFarm: part(G.fArm, 'fa', side('far')), fHand: part(G.fArm, 'fh', side('far')), fUarm: part(G.fArm, 'fu', side('far')),
     torso: part(G.torso, 'to', 'near'), neck: part(G.torso, 'ne', 'near'), head: part(G.torso, 'hd', 'near'),
-    nThigh: part(G.nLeg, 'nt', 'near'), nShin: part(G.nLeg, 'ns', 'near'), nFoot: part(G.nLeg, 'nf', 'near'),
-    nUarm: part(G.nArm, 'nu', 'near'), nFarm: part(G.nArm, 'na', 'near'), nHand: part(G.nArm, 'nh', 'near'),
+    nShin: part(G.nLeg, 'ns', 'near'), nFoot: part(G.nLeg, 'nf', 'near'), nThigh: part(G.nLeg, 'nt', 'near'),
+    nFarm: part(G.nArm, 'na', 'near'), nHand: part(G.nArm, 'nh', 'near'), nUarm: part(G.nArm, 'nu', 'near'),
     nDelt: part(G.nArm, 'nd', 'near'), fDelt: part(G.fArm, 'fd', side('far')) };
-  const nose = mode === 'side' && !flat ? svgEl(G.torso.body, 'path', { class: 'skin near nose' }) : null;
+  /* Head outline, local units: x toward the face, y up. Profile (with jaw
+     and chin) and front (an egg, narrower at the jaw), blended by how far
+     the face is turned from the camera. */
+  const HEAD_P = [[0, 8.2], [4.2, 7], [6.6, 3.6], [7.1, .4], [7.5, -2.2], [6, -5.2], [3, -7.2], [-.8, -6.2], [-4.6, -4.4], [-6.9, -.8], [-6.6, 3.8], [-3.8, 7.1]];
+  const HEAD_F = [[0, 8.4], [4.6, 7.1], [6.6, 3.8], [6.8, .4], [6.2, -2.8], [4.6, -5.8], [1.8, -7.7], [-1.8, -7.7], [-4.6, -5.8], [-6.2, -2.8], [-6.8, .4], [-4.6, 7.1]];
   const LIGHT = [-0.55, -0.83];
 
   /* Which face of the body the camera sees: side sees both halves; front
@@ -1168,7 +1222,7 @@ function makeFigure(svg, mode, ex) {
     const startCap = [0.25, 0.5, 0.75].map(f => { const a = angN + Math.PI + Math.PI * f; return [A[0] + Math.cos(a) * r0, A[1] + Math.sin(a) * r0]; });
     const outline = [...ant, ...endCap, ...post.reverse(), ...startCap];
     const d = smoothPath(outline);
-    p.base.setAttribute('d', d); p.gap.setAttribute('d', d);
+    shape(p, d);
     const mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], rMid = lerpProf(pr.at, pr.ant, .4);
     const lit = nA[0] * LIGHT[0] + nA[1] * LIGHT[1] >= 0 ? nA : [-nA[0], -nA[1]];
     aim(p.g, mid, lit, rMid);
@@ -1176,15 +1230,18 @@ function makeFigure(svg, mode, ex) {
     const list = [];
     for (const m of [...musc.main, ...musc.help]) for (const reg of REGIONS[m] || []) {
       if (reg.seg !== segName || !showOn(reg, face)) continue;
-      const [s0, s1] = reg.s, steps = 5, A1 = [], B1 = [];
-      for (let i = 0; i <= steps; i++) { const s = s0 + (s1 - s0) * i / steps;
+      const [s0, s1] = reg.s, steps = 8, A1 = [], B1 = [];
+      for (let i = 0; i <= steps; i++) { const s = s0 + (s1 - s0) * i / steps, b = belly(i / steps);
         const ra = lerpProf(pr.at, pr.ant, s), rp = lerpProf(pr.at, pr.post, s);
-        if (flat || reg.side === 'both') { A1.push(pt(s, 1, (flat ? (ra + rp) / 2 : ra) * .86)); B1.push(pt(s, -1, (flat ? (ra + rp) / 2 : rp) * .86)); }
-        else if (reg.side === 'ant') { A1.push(pt(s, 1, ra * .9)); B1.push(pt(s, 1, ra * .05)); }
-        else { A1.push(pt(s, -1, rp * .9)); B1.push(pt(s, -1, rp * .05)); } }
+        if (flat || reg.side === 'both') { A1.push(pt(s, 1, (flat ? (ra + rp) / 2 : ra) * .86 * b)); B1.push(pt(s, -1, (flat ? (ra + rp) / 2 : rp) * .86 * b)); }
+        else if (reg.side === 'ant') { A1.push(pt(s, 1, ra * .92 * b)); B1.push(pt(s, 1, ra * .05)); }
+        else { A1.push(pt(s, -1, rp * .92 * b)); B1.push(pt(s, -1, rp * .05)); } }
       list.push([[...A1, ...B1.reverse()], tier(m)]);
     }
     paintPatches(p, list);
+    const defs = DEF[segName] ? DEF[segName][flat ? 'flat' : 'side'] : [];
+    const hw = (s, f) => flat ? (lerpProf(pr.at, pr.ant, s) + lerpProf(pr.at, pr.post, s)) / 2 : lerpProf(pr.at, f >= 0 ? pr.ant : pr.post, s);
+    p.det.setAttribute('d', defs.map(l => openPath(l.map(([s, f]) => pt(s, 1, f * hw(s, f))))).join(''));
     return u;
   }
   function torso(p, hip, sh, jHipN, jHipF) {
@@ -1213,7 +1270,7 @@ function makeFigure(svg, mode, ex) {
     for (const s of at) { A.push(pt(s, 1)); B.push(pt(s, -1)); }
     const outline = [...A, pt(1.03, 1, .55), pt(1.03, -1, .55), ...B.reverse(), pt(-.04, -1, .8), pt(-.04, 1, .8)];
     const d = smoothPath(outline);
-    p.base.setAttribute('d', d); p.gap.setAttribute('d', d);
+    shape(p, d);
     const mid = [hip[0] + dx * .55, hip[1] + dy * .55];
     const ln = flat ? lat : nA, lit = ln[0] * LIGHT[0] + ln[1] * LIGHT[1] >= 0 ? ln : [-ln[0], -ln[1]];
     aim(p.g, mid, lit, flat ? 11 : 8);
@@ -1234,6 +1291,10 @@ function makeFigure(svg, mode, ex) {
         list.push([[...P1, ...P2.reverse()], tier(m)]); }
     }
     paintPatches(p, list);
+    const set = flat ? TDEF[face] : TDEF.side, tl = [];
+    for (const l of set) for (const sg of l.pair ? [1, -1] : [1])
+      tl.push(openPath(l.p.map(([s, k]) => flat ? pt(s, sg, k) : pt(s, k >= 0 ? 1 : -1, Math.abs(k)))));
+    p.det.setAttribute('d', tl.join(''));
     return { u, nA };
   }
   function blob(p, C, rx, ry, rot, deltTier) {
@@ -1242,19 +1303,27 @@ function makeFigure(svg, mode, ex) {
       const x = Math.cos(a) * rx, y = Math.sin(a) * ry;
       pts.push([C[0] + x * Math.cos(rot) - y * Math.sin(rot), C[1] + x * Math.sin(rot) + y * Math.cos(rot)]); }
     const d = smoothPath(pts);
-    p.base.setAttribute('d', d); p.gap.setAttribute('d', d);
+    shape(p, d);
     aim(p.g, C, LIGHT, Math.max(rx, ry));
     if (deltTier !== undefined) paintPatches(p, deltTier ? [[pts.map(q => [C[0] + (q[0] - C[0]) * .86, C[1] + (q[1] - C[1]) * .86]), deltTier]] : []);
   }
   function shoe(p, ank, toe) {
     const dx = toe[0] - ank[0], dy = toe[1] - ank[1], L = Math.hypot(dx, dy);
-    if (L < 2.5) { blob(p, [ank[0], ank[1] + 1.5], 3.6, 2.6, 0); return; }   // foot toward camera
+    if (!p.sole) p.sole = svgEl(p.base.parentNode, 'path', { class: 'sole ' + p.cls, fill: '#444', 'fill-opacity': .7 });
+    if (L < 2.5) { blob(p, [ank[0], ank[1] + 1.5], 3.6, 2.6, 0);             // foot toward camera
+      p.sole.setAttribute('d', openPath([[ank[0] - 3.4, ank[1] + 2.4], [ank[0], ank[1] + 4.1], [ank[0] + 3.4, ank[1] + 2.4]]) + 'Z');
+      p.det.setAttribute('d', ''); return; }
     const u = [dx / L, dy / L], n = [u[1], -u[0]];                    // n: top of foot (side cam)
     const up = n[1] < 0 ? n : [-n[0], -n[1]];
     const q = (a, b) => [ank[0] + u[0] * a + up[0] * b, ank[1] + u[1] * a + up[1] * b];
     const pts = [q(-3.2, 1.2), q(-3.4, -1.6), q(-1, -2.6), q(L * .55, -2.5), q(L + 1.6, -1.6), q(L + 2, .2), q(L * .6, 1.6), q(1, 2.6)];
-    const d = smoothPath(pts); p.base.setAttribute('d', d); p.gap.setAttribute('d', d);
+    const d = smoothPath(pts); shape(p, d);
     aim(p.g, ank, up, 3);
+    p.sole.setAttribute('d', smoothPath([q(-3.4, -1.5), q(-1, -2.6), q(L * .55, -2.5), q(L + 1.6, -1.6), q(L + 1.8, -.7),
+      q(L * .55, -1.4), q(-1, -1.5), q(-3.3, -.6)]));
+    const top = a => 2.6 + (1.6 - 2.6) * (a - 1) / (L * .6 - 1);
+    p.det.setAttribute('d', [.22, .4, .58].map(t => { const a = L * t; return openPath([q(a - .5, top(a) - 1.3), q(a + .6, top(a) - .1)]); }).join('')
+      + openPath([q(L * .72, 1.3), q(L + 1.2, .1)]));
   }
   const deltT = tier('delts');
   const setPose = function (pz) {
@@ -1272,11 +1341,15 @@ function makeFigure(svg, mode, ex) {
     limb(P5.neck, neckBase, [sh[0] + (hd[0] - sh[0]) * .55, sh[1] + (hd[1] - sh[1]) * .55],
       { at: [0, 1], ant: [4.3, 3.6], post: [4.3, 3.6] }, 'neck');
     const hRot = Math.atan2(hd[1] - sh[1], hd[0] - sh[0]) + Math.PI / 2;
-    blob(P5.head, hd, flat ? 6.8 : 7.0, 7.9, hRot);
-    if (nose) { const fwd = [Math.cos(hRot), Math.sin(hRot)];  // perpendicular to neck = facing
-      const f = fwd[0] >= 0 ? fwd : fwd;                       // figure faces +x in side view
-      const b = [hd[0] + f[0] * 6.4, hd[1] + f[1] * 6.4];
-      nose.setAttribute('d', polyPath([[b[0] - f[1] * 1.6, b[1] + f[0] * 1.6], [b[0] + f[0] * 2.2 + 0.4, b[1] + f[1] * 2.2 + 1.2], [b[0] + f[1] * 1.4, b[1] - f[0] * 1.4]])); }
+    { const ax = [Math.cos(hRot), Math.sin(hRot)], upv = [ax[1], -ax[0]];      // ax: across the head; upv: toward the crown
+      const fp = P2([j.hd[0] + j.fr[0] * 6, j.hd[1] + j.fr[1] * 6, j.hd[2] + j.fr[2] * 6]);
+      const m = ((fp[0] - hd[0]) * ax[0] + (fp[1] - hd[1]) * ax[1]) / 6, w = Math.min(1, Math.abs(m)), sg = (m < 0 ? -1 : 1) * mir;
+      const L2 = ([x, y]) => [hd[0] + ax[0] * x * sg + upv[0] * y, hd[1] + ax[1] * x * sg + upv[1] * y];
+      const pts = HEAD_P.map((q, i) => L2([HEAD_F[i][0] + (q[0] - HEAD_F[i][0]) * w, HEAD_F[i][1] + (q[1] - HEAD_F[i][1]) * w]));
+      const d = smoothPath(pts); shape(P5.head, d);
+      aim(P5.head.g, hd, LIGHT, 7.5);
+      const ear = w > .45 ? smoothPath([[-1.9, -.4], [-1.1, 1.8], [.2, 1.2], [.1, -1.6], [-1, -2.6]].map(L2)) : '';
+      P5.head.det.setAttribute('d', ear + (w > .45 ? openPath([[4.4, -5.2], [1.2, -4.6], [-1.4, -2.4]].map(L2)) : '')); }
     limb(P5.fThigh, P2(j.hipF), P2(j.fkn), PROF.thigh, 'thigh');
     limb(P5.fShin, P2(j.fkn), P2(j.fan), PROF.shin, 'shin');
     shoe(P5.fFoot, P2(j.fan), P2(j.ff));
@@ -1288,8 +1361,12 @@ function makeFigure(svg, mode, ex) {
     limb(P5.nUarm, P2(j.shN), P2(j.ne), PROF.uarm, 'uarm');
     limb(P5.nFarm, P2(j.ne), P2(j.nwr), PROF.farm, 'farm');
     /* The hand points from b toward h and starts at w (the forearm end). */
-    const hand = (p, b, h, w) => { const r = Math.atan2(h[1] - b[1], h[0] - b[0]);
-      blob(p, [w[0] + Math.cos(r) * 2, w[1] + Math.sin(r) * 2], 3.4, 2.5, r); };
+    const hand = (p, b, h, w) => { const r = Math.atan2(h[1] - b[1], h[0] - b[0]), u = [Math.cos(r), Math.sin(r)], n = [-u[1], u[0]];
+      const q = (a, c) => [w[0] + u[0] * (a + .5) + n[0] * c, w[1] + u[1] * (a + .5) + n[1] * c];
+      const d = smoothPath([q(-.7, -2.4), q(2.4, -2.9), q(4.5, -1.9), q(5, .5), q(3.9, 2.6), q(.9, 2.7), q(-.8, 1.4)]);
+      shape(p, d); aim(p.g, q(2, 0), LIGHT, 3);
+      p.det.setAttribute('d', openPath([q(.3, -2.1), q(2.3, -1.1), q(3.5, -.3)]) +
+        [-1.2, .1, 1.4].map(c => openPath([q(3.5, c - .3), q(4.6, c)])).join('')); };
     hand(P5.fHand, P2(j.fhb), P2(j.fh), P2(j.fwr)); hand(P5.nHand, P2(j.nhb), P2(j.nh), P2(j.nwr));
     const dRot = Math.atan2(tor.u[1], tor.u[0]);
     blob(P5.nDelt, P2(j.shN), 5.7, 5.2, dRot, deltT); blob(P5.fDelt, P2(j.shF), 5.7, 5.2, dRot, deltT);

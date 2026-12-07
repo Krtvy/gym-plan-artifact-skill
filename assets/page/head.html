@@ -132,7 +132,11 @@
   .meta p { margin: 2px 0 0; font-size: 13.5px; line-height: 1.4; }
   .foot { color: var(--mut); font-size: 13.5px; text-align: center; margin-top: 34px; }
   /* rig v5: shaded muscular body, worked-muscle colours, 3D diagonal camera */
-  .gap { fill: none; stroke: var(--stage); stroke-width: 1.6; stroke-linejoin: round; }
+  .outl { fill: none; stroke: color-mix(in srgb, var(--fig) 88%, var(--stage)); stroke-width: 2.6; stroke-linejoin: round; }
+  .gap { fill: none; stroke: color-mix(in srgb, var(--skin) 45%, black); stroke-opacity: .3; stroke-width: 1; stroke-linejoin: round; }
+  .det { fill: none; stroke: color-mix(in srgb, var(--skin) 40%, black); stroke-width: .55; stroke-linecap: round; stroke-linejoin: round; stroke-opacity: .45; }
+  .det.far { stroke-opacity: .35; }
+  .sole { fill: color-mix(in srgb, var(--fig) 80%, var(--skin)); fill-opacity: 1; stroke: none; }
   .skin { stroke: none; } .nose { fill: var(--skin); }
   .sh-lit { stop-color: color-mix(in srgb, var(--skin) 62%, white); } .sh-mid { stop-color: var(--skin); }
   .sh-dark { stop-color: color-mix(in srgb, var(--skin) 70%, black); }
