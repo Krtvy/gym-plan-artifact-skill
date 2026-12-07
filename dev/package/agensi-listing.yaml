@@ -1,0 +1,22 @@
+summary: Turns any workout plan into a phone friendly gym guide, with an animated demo of every exercise, trainer style form cues, set ticks and an automatic rest timer.
+version: 1.0.0
+tags:
+  - fitness
+  - workout
+  - gym
+  - exercise
+  - physio
+  - animation
+keywords:
+  - workout plan
+  - exercise form
+  - gym guide
+  - exercise animation
+  - rest timer
+  - supersets
+  - physio exercises
+use_cases:
+  - A trainer sends a plan as a PDF, photo or WhatsApp message and you want to know how to do each exercise
+  - You want a guide to pull up on your phone between sets, with set ticks and a rest timer
+  - A physio or rehab sheet you want to follow at home exactly as prescribed
+  - A spreadsheet program with supersets, circuits, RPE or percentage loads that needs to be easy to follow

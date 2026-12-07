@@ -23,10 +23,16 @@ const { spawn } = require('child_process'), fs = require('fs'), os = require('os
 const args = process.argv.slice(2), asJson = args.includes('--json');
 const file = path.resolve(args.find(a => !a.startsWith('--')) || 'guide.html');
 const skill = path.resolve(__dirname, '..');
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || (() => {
+  /* Google Chrome or Chromium; set CHROME to its path if it lives elsewhere. */
+  const fs0 = require('fs'), c = process.platform === 'darwin' ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium']
+    : process.platform === 'win32' ? [process.env.PROGRAMFILES + '\\Google\\Chrome\\Application\\chrome.exe', process.env['PROGRAMFILES(X86)'] + '\\Google\\Chrome\\Application\\chrome.exe', process.env.LOCALAPPDATA + '\\Google\\Chrome\\Application\\chrome.exe']
+    : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium'];
+  return c.find(p => { try { return fs0.statSync(p).isFile(); } catch (e) { return false; } }) || c[0]; })();
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-guide-'));
 const ch = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir,
   '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: 'ignore' });
+ch.on('error', () => { console.error('Google Chrome was not found at ' + CHROME + '. Install Chrome or Chromium, or set CHROME to its path. This check needs it; skip it and say so if no browser is available.'); process.exit(2); });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const checks = [];
 const check = (ok, what, detail) => checks.push({ ok: !!ok, what, detail: ok ? undefined : detail });

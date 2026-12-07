@@ -85,7 +85,7 @@ references/           read when needed
   example-plan.js       a worked plan file using every feature
 tests/fixture/        page regression check (maintainers)
 evals/                four realistic test plans (maintainers)
-dev/                  pose solvers, library builder, README images (maintainers)
+dev/                  pose solvers, library builder, README images, marketplace ZIP builder (maintainers)
 docs/                 the images in this README
 ```
 
@@ -167,6 +167,10 @@ prints every card with its sets, rests and timers. The `evals/` folder holds fou
 plans (a messy WhatsApp plan, a spreadsheet with lettered supersets, exercises the library lacks,
 and a physio rehab sheet), each with the checks a good guide must pass. They follow the
 `claude plugin eval` layout.
+
+To build the marketplace ZIP (`dist/gym-plan-artifact-<version>.zip`; listing fields in
+`dev/package/agensi-listing.yaml`), run `python3 dev/package/package.py`. It ships only `SKILL.md`,
+`LICENSE`, `NOTICE.md`, `assets/`, `scripts/` and `references/`, and checks the size and file limits.
 
 To regenerate the exercise library, run the builder inside a checkout of the upstream repo (it
 reads `exercises.json` there and writes `assets/library/exercise-library.json` here):

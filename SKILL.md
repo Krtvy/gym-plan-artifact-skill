@@ -9,6 +9,13 @@ Turn a workout plan into a phone-friendly guide the user can follow inside the g
 The output is one published Artifact: tabs per training day, one card per exercise
 with coaching content and a looping vector animation.
 
+`SKILL_DIR` below means the folder that holds this SKILL.md. If the skill's files
+reached you as text instead of files on disk (some skill marketplaces hand them
+over that way), first write `assets/page/head.html`, `assets/page/app.js`,
+`assets/rig.js`, `assets/cue-data.js` and the files in `scripts/` into one working
+folder, keeping their relative paths and their exact contents, and use that
+folder as `SKILL_DIR`. The scripts need Node 22 or newer.
+
 ## Why this design
 
 The hard part is the animations. Do NOT hand-author ad-hoc SVG per exercise — that
@@ -187,9 +194,24 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
    at it: confirm the figure looks human and does the real movement. Fix pose
    values, not the renderer, when a movement looks wrong.
 
+   `check-guide.js` needs Google Chrome or Chromium. It finds the usual
+   install on macOS, Windows and Linux; set `CHROME` to the browser's path
+   if it lives elsewhere. With no browser at all it exits with code 2 and
+   says so: then still run `motion-check.js` (`build-guide.js` has already
+   confirmed the script parses), and tell the user in the final message that
+   the in-browser check was skipped.
+
 7. **Publish with the Artifact tool** (favicon 🏋️, keep it stable across
    updates). In the final message list any exercises that got approximated or
    share an animation, so the user can ask for corrections.
+
+   No Artifact or page-publishing tool in this environment? Save
+   `guide.html` where the user can reach it and give them its full path. It
+   is one self-contained file that works offline: open it in a web browser.
+   To use it on a phone it has to open in the phone's browser; a file
+   preview may not run the page's script, so the simplest route is any web
+   hosting the user already has. Ticks are saved
+   by the browser on that device.
 
 ## Voice for coaching content
 
