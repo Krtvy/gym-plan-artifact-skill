@@ -61,10 +61,31 @@ function fk3(p) {
       const a2 = a * cs - b * sn, b2 = a * sn + b * cs;
       q[0] = s[0] + u[0] * a2 + c[0]; q[1] = s[1] + u[1] * a2 + c[1]; q[2] = s[2] + b2; }
   }
-  const nk = at3(hipN, p.nl1, p.nlA, LEN.thigh), na = at3(nk, p.nl2, p.nlA, LEN.shin);
-  const fkn = at3(hipF, p.fl1, p.flA, LEN.thigh), fan = at3(fkn, p.fl2, p.flA, LEN.shin);
-  return { hipM, shM, hd, shN, shF, hipN, hipF, ne, nh, fe, fh, nk, na, fkn, fan,
-           nf: at3(na, p.nf, p.nlA, LEN.foot), ff: at3(fan, p.ff, p.flA, LEN.foot) };
+  /* `nlB` / `flB` (optional): the shin's own azimuth, so the knee can swing
+     out while the foot stays put (a clamshell). Default: the thigh's. */
+  const nB = p.nlB != null ? p.nlB : p.nlA, fB = p.flB != null ? p.flB : p.flA;
+  const nk = at3(hipN, p.nl1, p.nlA, LEN.thigh), na = at3(nk, p.nl2, nB, LEN.shin);
+  const fkn = at3(hipF, p.fl1, p.flA, LEN.thigh), fan = at3(fkn, p.fl2, fB, LEN.shin);
+  /* Wrist (optional): `nw` / `fw` bend the hand at the wrist, in degrees.
+     Positive bends it the way the elbow bends (forward when the forearm
+     hangs, up when it points forward), negative the other way; the bend is
+     square to the dumbbell handle or bar, so it follows the palm turn.
+     Without them the hand stays in line with the forearm, as before. With
+     them, the forearm ends at the wrist (nwr) and the grip (nh), where the
+     weight sits, is HAND.grip further on. nhb is where the hand points from. */
+  const [nwr, nh2, nhb] = wristOf(ne, nh, p.nq, p.nw), [fwr, fh2, fhb] = wristOf(fe, fh, p.fq, p.fw);
+  const j = { hipM, shM, hd, shN, shF, hipN, hipF, ne, nh: nh2, fe, fh: fh2, nk, na, fkn, fan, nwr, fwr, nhb, fhb,
+           nf: at3(na, p.nf, nB, LEN.foot), ff: at3(fan, p.ff, fB, LEN.foot),
+           fr: [Math.cos(RAD(p.t)), Math.sin(RAD(p.t)), 0] };      // fr: the way the chest faces
+  /* `roll` (optional, degrees): turns the whole body about the long axis
+     through the hips, for side-lying work. Write the pose lying face up
+     (t about −90), then roll 90 lies it on its far side, near side up,
+     back to the side camera; −90 lies it on its near side. */
+  if (p.roll) { const c = Math.cos(RAD(p.roll)), sn = Math.sin(RAD(p.roll)), yc = hipM[1];
+    for (const k in j) { const q = j[k], dirn = k === 'fr', y = q[1] - (dirn ? 0 : yc);
+      j[k] = [q[0], (dirn ? 0 : yc) + y * c - q[2] * sn, y * sn + q[2] * c]; } }
+  j.nq = p.nq; j.fq = p.fq;
+  return j;
 }
 
 /* Diagonal camera: the side camera swung DIAG.yaw degrees around the body
@@ -117,7 +138,7 @@ function propShapes(p) {
       L([130, FLOOR, 26], [136, 114, 26], 3), B(130, 143, 111, 116, -30, 30)];
     case 'pullbar': return [L([90, -30, -34], [90, p.y, -34], 3, false), L([90, -30, 34], [90, p.y, 34], 3, false),
       L([90, p.y, -40], [90, p.y, 40], 3.5)];
-    case 'mat': return [B(p.x, p.x + p.w, FLOOR - 2.5, FLOOR + 1, -18, 18)];
+    case 'mat': { const c = p.zc || 0, d = p.d || 18; return [B(p.x, p.x + p.w, FLOOR - 2.5, FLOOR + 1, c - d, c + d)]; }
     case 'curlbench': { const q = p.pts, s = [];
       for (let i = 0; i + 1 < q.length; i++) { const [a, b] = [q[i], q[i + 1]];
         s.push({ quad: [[a[0], a[1], -16], [b[0], b[1], -16], [b[0], b[1], 16], [a[0], a[1], 16]] },
@@ -127,6 +148,7 @@ function propShapes(p) {
       return s; }
     case 'frame': return [L([p.x, 58, -30], [p.x, FLOOR, -30], 4), L([p.x, 58, 30], [p.x, FLOOR, 30], 4),
       L([p.x, 58, -30], [p.x, 58, 30], 4)];
+    case 'post': return [L([p.x, p.y, p.z || 0], [p.x, FLOOR, p.z || 0], 4, false)];
     case 'dipbar': return [-16, 16].flatMap(z => [L([70, p.y, z], [70, FLOOR, z], 3.5), L([120, p.y, z], [120, FLOOR, z], 3.5),
       L([62, p.y, z], [128, p.y, z], 3.5)]);
   }
@@ -211,13 +233,21 @@ function drawProps(svg, props, mode, bodyDepth, cx) {
         ln(C - 40, p.y, C + 40, p.y, 3.5); }
       else { ln(62, 2, 62, p.y, 3); ln(138, 2, 138, p.y, 3); ln(56, p.y, 144, p.y, 3.5); }
     } else if (p.t === 'mat') {
-      if (mode === 'over') rect(p.x, 58, p.w, 36, 6);
-      else if (mode === 'front') rect(C - 24, FLOOR - 2.5, 48, 4, 2);
+      /* zc, d (optional): the mat's centre and half-width across the body. */
+      const c = p.zc || 0, d = p.d || 18;
+      if (mode === 'over') rect(p.x, 76 - c - d, p.w, d * 2, 6);
+      else if (mode === 'front') rect(C + c - d - 6, FLOOR - 2.5, d * 2 + 12, 4, 2);
       else rect(p.x, FLOOR - 2.5, p.w, 4, 2);
     } else if (p.t === 'frame') {
       if (mode === 'over') ln(p.x, 54, p.x, 98, 4);
       else if (mode === 'front') { ln(C - 30, 58, C - 30, FLOOR, 4); ln(C + 30, 58, C + 30, FLOOR, 4); }
       else ln(p.x, 58, p.x, FLOOR, 4);
+    } else if (p.t === 'post') {
+      /* An upright: a band anchor or a cable tower. z = how far to the side. */
+      const z = p.z || 0;
+      if (mode === 'over') rect(p.x - 3, 76 - z - 3, 6, 6, 2);
+      else if (mode === 'front') ln(C + z, p.y, C + z, FLOOR, 4);
+      else ln(p.x, p.y, p.x, FLOOR, 4);
     } else if (p.t === 'dipbar') {
       if (mode === 'over') { ln(60, 60, 130, 60, 3.5); ln(60, 92, 130, 92, 3.5); }
       else if (mode === 'front') { ln(C - 17, p.y, C - 17, FLOOR, 3.5); ln(C + 17, p.y, C + 17, FLOOR, 3.5);
@@ -243,6 +273,46 @@ function barAnchor(j, w) {
   const a = w.at === 'sh' ? j.shM : w.at === 'hip' ? j.hipM : null;
   return a ? [a[0] + (w.dx || 0), a[1] + (w.dy || 0), 0] : null;
 }
+/* A dumbbell is a real 3D object: a short handle across the hand with a
+   plate at each end. Its handle turns about the forearm by the pose's palm
+   turn (`nq` near hand, `fq` far hand, degrees; absent = 0):
+     0  handle across the body (curl, press: palms forward or back)
+     90 handle front to back (hammer curl, neutral grip, lateral raise)
+   so an Arnold press is 0 at the chin, 90 halfway, 180 at the top. The
+   weight's `q` is the turn for poses that do not set one (hammer curl: 90). "Across"
+   is the body's left-right axis made square to the forearm, blended with
+   x × forearm so it never vanishes when the forearm points sideways. A
+   handle has no direction, so its sign does not matter. Seen end-on (a curl
+   from the side) the two plates overlap into one disc. */
+const DB = { half: 5.6, plate: 3.9 };
+function gripAxis(f, q) {
+  const zp = [-f[0] * f[2], -f[1] * f[2], 1 - f[2] * f[2]];
+  let xb = [0, -f[2], f[1]];
+  if (zp[0] * xb[0] + zp[1] * xb[1] + zp[2] * xb[2] < 0) xb = xb.map(v => -v);
+  let r = [0, 1, 2].map(i => zp[i] + xb[i]); const rl = Math.hypot(...r) || 1; r = r.map(v => v / rl);
+  const n = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
+  const c = Math.cos(RAD(q || 0)), sn = Math.sin(RAD(q || 0));
+  return [0, 1, 2].map(i => c * r[i] + sn * n[i]);
+}
+const unit3 = (e, h) => { const d = [h[0] - e[0], h[1] - e[1], h[2] - e[2]], L = Math.hypot(...d) || 1; return d.map(v => v / L); };
+const HAND = { grip: 4.5 };
+function wristOf(e, h, q, w) {
+  if (!Number.isFinite(w)) return [h, h, e];
+  const f = unit3(e, h), a = gripAxis(f, q);
+  const b = [f[1] * a[2] - f[2] * a[1], f[2] * a[0] - f[0] * a[2], f[0] * a[1] - f[1] * a[0]];
+  const c = Math.cos(RAD(w)), s = Math.sin(RAD(w)), d = [0, 1, 2].map(i => c * f[i] + s * b[i]);
+  return [h, [0, 1, 2].map(i => h[i] + d[i] * HAND.grip), h];
+}
+function dbEnds(e, h, q) {
+  const f = unit3(e, h), a = gripAxis(f, q);
+  const m = [0, 1, 2].map(i => h[i] + f[i] * 1.5);
+  return [m.map((v, i) => v - a[i] * DB.half), m.map((v, i) => v + a[i] * DB.half), m];
+}
+/* Point of a band or cable end: a joint name ('nk', 'nh', ...) or a fixed
+   [x, y, z] anchor in body space. */
+const qOf = (j, k, w) => (Number.isFinite(j[k]) ? j[k] : (w.q || 0));
+const ptOf = (j, v) => typeof v === 'string' ? j[v] : v;
+
 /* Weights in the diagonal camera are real 3D objects: the bar runs between
    the hands (or across the shoulders), plates are seen at an angle
    (ellipses). Each piece is drawn inside the arm group of the hand that
@@ -259,14 +329,27 @@ function makeWeight3(svg, w, mode, back, arms) {
     e.setAttribute('x1', f1(A[0])); e.setAttribute('y1', f1(A[1])); e.setAttribute('x2', f1(B[0])); e.setAttribute('y2', f1(B[1])); };
   const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-  if (w.t === 'db' || w.t === 'db1' || w.t === 'pad') {
-    const items = w.t === 'db' ? [['nh', ell('iron', 5.2, near)], ['fh', ell('iron', 5.2, far)]]
-      : [[w.t === 'pad' ? 'na' : 'nh', ell('iron', w.t === 'pad' ? 3.5 : 6)]];
-    return j => { for (const [k, e] of items) putE(e, j[k]); };
+  if (w.t === 'db') {
+    const hands = [[near, 'nhb', 'nh', 'nq'], [far, 'fhb', 'fh', 'fq']].map(([g, e, h, q]) =>
+      ({ e, h, q, bar: lin('barline', 2.2, g), p1: ell('iron', DB.plate, g), p2: ell('iron', DB.plate, g) }));
+    return j => { for (const d of hands) { const [a, b] = dbEnds(j[d.e], j[d.h], qOf(j, d.q, w)); seg(d.bar, a, b); putE(d.p1, a); putE(d.p2, b); } };
+  }
+  if (w.t === 'db1' || w.t === 'pad') {
+    const k = w.t === 'pad' ? 'na' : 'nh', e = ell('iron', w.t === 'pad' ? 3.5 : 6);
+    return j => putE(e, j[k]);
+  }
+  if (w.t === 'band') {
+    const b = lin('band', 2.6);
+    return j => { const a = ptOf(j, w.from), c = ptOf(j, w.to), g = depth(mid(a, c)) < depth(j.hipM) - 2 ? back : svg;
+      if (b.parentNode !== g) g.appendChild(b); seg(b, a, c); };
+  }
+  if (w.t === 'cables') {
+    const parts = [[near, 'nh', 1], [far, 'fh', -1]].map(([g, h, sg]) => ({ h, sg, c: lin('cable', 1.6, g), k: ell('iron', 2.4, g) }));
+    return j => { for (const p of parts) { seg(p.c, [w.a[0], w.a[1], p.sg * w.a[2]], j[p.h]); putE(p.k, j[p.h]); } };
   }
   if (w.t === 'bar') {
     const parts = [lin('barline', 3.5, far), lin('barline', 3.5, w.at === 'sh' || w.at === 'back' ? back : svg), lin('barline', 3.5, near)],
-      plates = [ell('iron', 7.2, near), ell('iron', 7.2, far)];
+      plates = [ell('iron', w.plate || 7.2, near), ell('iron', w.plate || 7.2, far)];
     return j => {
       let pN, pF;
       const c = barAnchor(j, w);
@@ -300,6 +383,9 @@ function sledPlate(j) {
 }
 function makeWeight(svg, w, mode, back, arms) {
   if (!w) return null;
+  /* More than one piece of equipment (a band plus dumbbells, say). */
+  if (Array.isArray(w)) { const us = w.map(x => makeWeight(svg, x, mode, back, arms)).filter(Boolean);
+    return us.length ? j => us.forEach(u => u(j)) : null; }
   if (isDiag(mode)) return makeWeight3(svg, w, mode, back, arms);
   const proj = projFor(mode), flat = mode !== 'side';
   const circ = (cls, r) => svgEl(svg, 'circle', { class: cls, r });
@@ -309,12 +395,29 @@ function makeWeight(svg, w, mode, back, arms) {
   const seg2 = (e, a, b) => { e.setAttribute('x1', a[0].toFixed(1)); e.setAttribute('y1', a[1].toFixed(1));
     e.setAttribute('x2', b[0].toFixed(1)); e.setAttribute('y2', b[1].toFixed(1)); };
   if (w.t === 'db') {
-    const b = circ(flat ? 'iron' : 'iron faint', 5.2), a = circ('iron', 5.2);
-    return j => { put(a, j.nh); put(b, j.fh); };
+    /* Side camera: the far dumbbell is drawn faint, as before. */
+    const hands = [['fhb', 'fh', 'fq', flat ? 'iron' : 'iron faint'], ['nhb', 'nh', 'nq', 'iron']].map(([e, h, q, cls]) =>
+      ({ e, h, q, bar: lin(cls === 'iron' ? 'barline' : 'cable', 2.2), p1: circ(cls, DB.plate), p2: circ(cls, DB.plate) }));
+    return j => { for (const d of hands) { const [a, b] = dbEnds(j[d.e], j[d.h], qOf(j, d.q, w));
+      seg2(d.bar, proj(a), proj(b)); put(d.p1, a); put(d.p2, b); } };
+  }
+  if (w.t === 'band') {
+    /* A band behind the body (around the far side of the knees) is drawn
+       under the figure, so the body hides it. */
+    const b = lin('band', 2.6), depth = depthFor(mode);
+    return j => { const a = ptOf(j, w.from), c = ptOf(j, w.to), m = [0, 1, 2].map(i => (a[i] + c[i]) / 2);
+      const g = back && depth(m) < depth(j.hipM) - 2 ? back : svg;
+      if (b.parentNode !== g) g.appendChild(b); seg2(b, proj(a), proj(c)); };
+  }
+  if (w.t === 'cables') {
+    /* One cable from each pulley to its own hand: a: [x, y, z], the near
+       pulley; the far one mirrors it at -z. */
+    const parts = [['fh', -1], ['nh', 1]].map(([h, sg]) => ({ h, sg, c: lin('cable', 1.6), k: circ('iron', 2.4) }));
+    return j => { for (const p of parts) { seg2(p.c, proj([w.a[0], w.a[1], p.sg * w.a[2]]), proj(j[p.h])); put(p.k, j[p.h]); } };
   }
   if (w.t === 'db1') { const a = circ('iron', 6); return j => put(a, j.nh); }
   if (w.t === 'bar') {
-    const bar = flat ? lin('barline', 3.5) : null, p1 = circ('iron', 7.2), p2 = flat ? circ('iron', 7.2) : null;
+    const bar = flat ? lin('barline', 3.5) : null, p1 = circ('iron', w.plate || 7.2), p2 = flat ? circ('iron', w.plate || 7.2) : null;
     const hub = flat ? null : circ('iron faint', 2.2);
     const put2 = (e, c) => { e.setAttribute('cx', c[0].toFixed(1)); e.setAttribute('cy', c[1].toFixed(1)); };
     return j => {
@@ -518,7 +621,8 @@ function makeMotion(ex) {
    rhythm of the rep is visible too. Cyclic gaits get no arrow. */
 const OVERLAY_JOINTS = {
   knee: j => [j.hipN, j.nk, j.na],
-  elbow: j => [j.shN, j.ne, j.nh],
+  elbow: j => [j.shN, j.ne, j.nwr],
+  wrist: j => [j.ne, j.nwr, j.nh],
   hip: j => [j.shM, j.hipM, [j.nk[0], j.nk[1], 0]],
   shoulder: j => [j.hipM, j.shM, [j.ne[0], j.ne[1], 0]] };
 function angle3(a, b, c) {
@@ -695,7 +799,7 @@ const ANIMS = {
     P({ x: 78, y: 104, t: 108, ht: -22, na1: -29.9, na2: 106.6, naA: 73.9, fa1: -29.9, fa2: 106.6, faA: -73.9, nl1: -78, nl2: -78, nlA: 4, fl1: -78, fl2: -78, flA: -4, nf: 12, ff: 12 }),
     P({ x: 78, y: 104, t: 108, ht: -22, na1: -29.9, na2: 106.6, naA: 73.9, fa1: -29.9, fa2: 106.6, faA: -73.9, nl1: -78, nl2: -168, nlA: 4, fl1: -78, fl2: -168, flA: -4, nf: -78, ff: -78 }) ] },
 
-  calfraise: { dur: 1300, asym: 0.45, weight: { t: 'db' }, poses: [
+  calfraise: { dur: 1300, asym: 0.45, weight: { t: 'db', q: 90 }, poses: [
     P({ x: 93.4, y: 90.3, t: 1, ht: 0, na1: 9, na2: 8, naA: 78, fa1: 9, fa2: 8, faA: -78, nl1: -2.5, nl2: -4.5, nlA: 4, fl1: -2.5, fl2: -4.5, flA: -4, nf: 90, ff: 90 }),
     P({ x: 97.2, y: 85.3, t: 1, ht: 0, na1: 9, na2: 8, naA: 78, fa1: 9, fa2: 8, faA: -78, nl1: -5, nl2: -7, nlA: 4, fl1: -5, fl2: -7, flA: -4, nf: 55, ff: 55 }) ] },
 
@@ -709,7 +813,7 @@ const ANIMS = {
     P({ x: 88.5, y: 90.2, t: -0.3, ht: 0.1, na1: 4, na2: 74, naA: 0, fa1: 4, fa2: 74, faA: 0, gz: 14, nl1: 3.3, nl2: 1.3, nlA: 4, fl1: 3.3, fl2: 1.3, flA: -4, nf: 90, ff: 90 }),
     P({ x: 89.8, y: 90.2, t: -0.3, ht: 0.1, na1: 12, na2: 147, naA: 0, fa1: 12, fa2: 147, faA: 0, gz: 14, nl1: 1.8, nl2: -0.3, nlA: 4, fl1: 1.8, fl2: -0.3, flA: -4, nf: 90, ff: 90 }) ] },
 
-  hammercurl: { plant: true, focus: 'elbow', dur: 1400, asym: 0.42, weight: { t: 'db' }, poses: [
+  hammercurl: { plant: true, focus: 'elbow', dur: 1400, asym: 0.42, weight: { t: 'db', q: 90 }, poses: [
     P({ x: 93, y: 90.3, t: 0.8, ht: -0.2, na1: 0, na2: 5, naA: 0, fa1: 0, fa2: 5, faA: 0, gz: 17, nl1: -2, nl2: -4, nlA: 4, fl1: -2, fl2: -4, flA: -4, nf: 90, ff: 90 }),
     P({ x: 89.8, y: 90.2, t: -0.3, ht: 0.1, na1: 4, na2: 74, naA: 0, fa1: 4, fa2: 74, faA: 0, gz: 17, nl1: 1.8, nl2: -0.3, nlA: 4, fl1: 1.8, fl2: -0.3, flA: -4, nf: 90, ff: 90 }),
     P({ x: 90.7, y: 90.2, t: 0.3, ht: -0.1, na1: 12, na2: 147, naA: 0, fa1: 12, fa2: 147, faA: 0, gz: 17, nl1: 0.8, nl2: -1.3, nlA: 4, fl1: 0.8, fl2: -1.3, flA: -4, nf: 90, ff: 90 }) ] },
@@ -724,7 +828,7 @@ const ANIMS = {
     P({ x: 93.9, y: 90.3, t: 2, ht: 0, na1: 168, na2: 228, naA: 0, fa1: 168, fa2: 228, faA: 0, gz: 2, nl1: -3, nl2: -5, nlA: 4, fl1: -3, fl2: -5, flA: -4, nf: 90, ff: 90 }),
     P({ x: 92.4, y: 90.2, t: 0.5, ht: 0, na1: 168, na2: 173, naA: 0, fa1: 168, fa2: 173, faA: 0, gz: 2, nl1: -1.3, nl2: -3.3, nlA: 4, fl1: -1.3, fl2: -3.3, flA: -4, nf: 90, ff: 90 }) ] },
 
-  lateralraise: { plant: true, focus: 'shoulder', dur: 1500, asym: 0.45, weight: { t: 'db' }, poses: [
+  lateralraise: { plant: true, focus: 'shoulder', dur: 1500, asym: 0.45, weight: { t: 'db', q: 90 }, poses: [
     P({ x: 91.7, y: 90.2, t: 4.3, ht: -1.3, na1: 16, na2: 4, naA: 60, fa1: 16, fa2: 4, faA: -60, nl1: -0.5, nl2: -2.5, nlA: 4, fl1: -0.5, fl2: -2.5, flA: -4, nf: 90, ff: 90 }),
     P({ x: 90.2, y: 90.2, t: 4, ht: -1.2, na1: 52, na2: 40, naA: 60, fa1: 52, fa2: 40, faA: -60, nl1: 1.3, nl2: -0.8, nlA: 4, fl1: 1.3, fl2: -0.8, flA: -4, nf: 90, ff: 90 }),
     P({ x: 89.6, y: 90.2, t: 3.8, ht: -1.1, na1: 88, na2: 76, naA: 60, fa1: 88, fa2: 76, faA: -60, nl1: 2, nl2: 0, nlA: 4, fl1: 2, fl2: 0, flA: -4, nf: 90, ff: 90 }) ] },
@@ -749,7 +853,7 @@ const ANIMS = {
     P({ x: 79.6, y: 91.7, t: 52, ht: -6, na1: -18.7, na2: -18.7, naA: 0, fa1: -18.7, fa2: -18.7, faA: 0, gz: 17, nl1: 19, nl2: 6, fl1: 19, fl2: 6, nlA: 3, flA: -3, nf: 90, ff: 90 }),
     P({ x: 75.5, y: 93.5, t: 76, ht: -12, na1: -18.7, na2: -18.7, naA: 0, fa1: -18.7, fa2: -18.7, faA: 0, gz: 17, nl1: 28.5, nl2: 6.5, fl1: 28.5, fl2: 6.5, nlA: 3, flA: -3, nf: 90, ff: 90 }) ] },
 
-  lunge: { focus: 'knee', dur: 2600, asym: 0.55, weight: { t: 'db' }, poses: [
+  lunge: { focus: 'knee', dur: 2600, asym: 0.55, weight: { t: 'db', q: 90 }, poses: [
     P({ x: 93, y: 90.3, t: 2, ht: 0, na1: 8, na2: 8, naA: 74, fa1: 8, fa2: 8, faA: -74, fl1: -1.5, fl2: -4.5, flA: 0, nl1: -1.5, nl2: -4.5, nlA: 0, ff: 90, nf: 90 }),
     P({ x: 90.6, y: 90.2, t: 3, ht: -1, na1: 8, na2: 8, naA: 74, fa1: 8, fa2: 8, faA: -74, fl1: 1.3, fl2: -1.8, flA: 0, nl1: 42, nl2: 4, nlA: 0, ff: 90, nf: 95 }),
     P({ x: 119.5, y: 96, t: 4, ht: -2, na1: 8, na2: 8, naA: 74, fa1: 8, fa2: 8, faA: -74, fl1: -39, fl2: -31.4, flA: 0, nl1: 33.3, nl2: 21, nlA: 0, ff: 68.1, nf: 90 }),
@@ -823,6 +927,58 @@ const ANIMS = {
   plank: { focus: 'hip', dur: 2600, asym: 0.5, lying: true, props: [{ t: 'mat', x: 26, w: 130 }], poses: [
     P({ x: 88, y: 123.7, t: 80.8, ht: 0, na1: 0, na2: 90, naA: 0, fa1: 0, fa2: 90, faA: 0, nl1: -80.8, nl2: -80.8, nlA: 4, fl1: -80.8, fl2: -80.8, flA: -4, nf: 9.2, ff: 9.2 }),
     P({ x: 87.5, y: 124.9, t: 78.8, ht: 0, na1: 2, na2: 90, naA: 0, fa1: 2, fa2: 90, faA: 0, nl1: -78.8, nl2: -80.8, nlA: 4, fl1: -78.8, fl2: -80.8, flA: -4, nf: 9.2, ff: 9.2 }) ] },
+
+  /* Arnold press, seated. Starts with the dumbbells at chin height in front,
+     palms facing you, elbows forward; the elbows swing out to the shoulder
+     press position as the palms turn (nq/fq 0 -> 90), then the press finishes
+     palms forward (180). Upper half reuses the solved shoulderpress arms. */
+  arnold: { focus: 'shoulder', dur: 2000, asym: 0.45, props: [{ t: 'seat', x: 86, y: 108, back: -4 }],
+    weight: { t: 'db' }, poses: [
+    P({ x: 86, y: 104, t: -4, ht: 0, na1: 50, na2: 168, naA: 12, fa1: 50, fa2: 168, faA: -12, nq: 0, fq: 0, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98 }),
+    P({ x: 86, y: 104, t: -4, ht: 0, na1: 81.4, na2: 180, naA: 59.6, fa1: 81.4, fa2: 180, faA: -59.6, nq: 90, fq: 90, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98 }),
+    P({ x: 86, y: 104, t: -4, ht: 0, na1: 120.5, na2: 206.5, naA: 49.9, fa1: 120.5, fa2: 206.5, faA: -49.9, nq: 135, fq: 135, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98 }),
+    P({ x: 86, y: 104, t: -4, ht: 0, na1: 191.6, na2: 177.2, naA: 108.4, fa1: 191.6, fa2: 177.2, faA: -108.4, nq: 180, fq: 180, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98 }) ] },
+
+  /* Cable crossover from the high pulleys: one step forward, slight lean,
+     soft fixed elbows, hands sweep down and in to meet below the chest. The
+     two towers stand level with the hips, out to each side. */
+  cablecross: { plant: true, focus: 'shoulder', dur: 1700, asym: 0.42,
+    props: [{ t: 'post', x: 84, y: 26, z: 62 }, { t: 'post', x: 84, y: 26, z: -62 }],
+    weight: { t: 'cables', a: [84, 30, 60] }, poses: [
+    P({ x: 88, y: 90.6, t: 14, ht: -4, nl1: 9, nl2: 1, nlA: 6, fl1: -9, fl2: -12, flA: -6, nf: 90, ff: 90, na1: 100, na2: 118, naA: 96, fa1: 100, fa2: 118, faA: -96 }),
+    P({ x: 88, y: 90.6, t: 14, ht: -4, nl1: 9, nl2: 1, nlA: 6, fl1: -9, fl2: -12, flA: -6, nf: 90, ff: 90, na1: 76, na2: 94, naA: 40, fa1: 76, fa2: 94, faA: -40 }),
+    P({ x: 88, y: 90.6, t: 14, ht: -4, nl1: 9, nl2: 1, nlA: 6, fl1: -9, fl2: -12, flA: -6, nf: 90, ff: 90, na1: 52, na2: 70, naA: -10, fa1: 52, fa2: 70, faA: 10 }) ] },
+
+  /* Terminal knee extension: a band from a post in front loops behind the
+     near knee; the knee goes from a small bend to fully straight against
+     it. The far leg stands a little behind for balance. */
+  tke: { focus: 'knee', dur: 1800, asym: 0.42, props: [{ t: 'post', x: 128, y: 100, z: 8 }],
+    weight: { t: 'band', from: [128, 114, 8], to: 'nk' }, poses: [
+    P({ x: 95, y: 91.9, t: 2, ht: 0, na1: 9, na2: 8, naA: 78, fa1: 9, fa2: 8, faA: -78, nl1: 20, nl2: -9.7, nlA: 5, fl1: -11.6, fl2: -19.8, flA: -5, nf: 90, ff: 90 }),
+    P({ x: 90.8, y: 90.9, t: 2, ht: 0, na1: 9, na2: 8, naA: 78, fa1: 9, fa2: 8, faA: -78, nl1: 12.5, nl2: 9.1, nlA: 5, fl1: -7, fl2: -14.2, flA: -5, nf: 90, ff: 90 }) ] },
+
+  /* Wrist curls, seated at the end of a bench, leaning forward with the
+     forearms along the thighs and the wrists just past the knees. Only the
+     wrists move (nw/fw). Palms up: the bar rolls down, then curls up.
+     Reverse (palms down): a shorter range, as the wrist extensors are weaker. */
+  wristcurl: { focus: 'wrist', dur: 1400, asym: 0.45, props: [{ t: 'bench', x: 40, w: 50, y: 108 }],
+    weight: { t: 'bar', plate: 3.6 }, poses: [
+    P({ x: 86, y: 104, t: 49, ht: -12, na1: -30, na2: 76, naA: 10, fa1: -30, fa2: 76, faA: -10, nq: 0, fq: 0, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98, nw: -50, fw: -50 }),
+    P({ x: 86, y: 104, t: 49, ht: -12, na1: -30, na2: 76, naA: 10, fa1: -30, fa2: 76, faA: -10, nq: 0, fq: 0, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98, nw: 35, fw: 35 }) ] },
+  revwristcurl: { focus: 'wrist', dur: 1400, asym: 0.45, props: [{ t: 'bench', x: 40, w: 50, y: 108 }],
+    weight: { t: 'bar', plate: 3.6 }, poses: [
+    P({ x: 86, y: 104, t: 49, ht: -12, na1: -30, na2: 76, naA: 10, fa1: -30, fa2: 76, faA: -10, nq: 0, fq: 0, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98, nw: -40, fw: -40 }),
+    P({ x: 86, y: 104, t: 49, ht: -12, na1: -30, na2: 76, naA: 10, fa1: -30, fa2: 76, faA: -10, nq: 0, fq: 0, nl1: 80, nl2: 8, nlA: 10, fl1: 80, fl2: 8, flA: -10, nf: 98, ff: 98, nw: 30, fw: 30 }) ] },
+
+  /* Clamshell: lying on the far side (roll 90; the pose is written face up),
+     head on the straight lower arm, top hand on the hip, hips bent about
+     45° and knees 90° with the knees stacked. The top knee opens 45° about
+     the hip-to-ankle line, so the feet stay together (nlB, the shin's own
+     azimuth, makes that possible). A band loops round both knees. */
+  clamshell: { focus: null, dur: 1800, asym: 0.42, lying: true, props: [{ t: 'mat', x: 30, w: 110, zc: -10, d: 24 }],
+    weight: { t: 'band', from: 'nk', to: 'fkn' }, poses: [
+    P({ x: 92, y: 124, t: -88, ht: 4, roll: 90, na1: 92, na2: 95, naA: 0, fa1: 90, fa2: 90, faA: 180, fl1: 135, flA: 12.6, fl2: 45, flB: 3.5, nf: 140, ff: 140, nl1: 135, nlA: -12.6, nl2: 45, nlB: -3.5 }),
+    P({ x: 92, y: 124, t: -88, ht: 4, roll: 90, na1: 92, na2: 95, naA: 0, fa1: 90, fa2: 90, faA: 180, fl1: 135, flA: 12.6, fl2: 45, flB: 3.5, nf: 140, ff: 140, nl1: 123.4, nlA: 22.8, nl2: 58, nlB: -43.4 }) ] },
 };
 
 /* ---- Figure v5: a more human body with worked-muscle colours. -------------
@@ -871,6 +1027,12 @@ const MUSCLES = {
   shrug: [['traps'], ['forearms']],
   hipthrust: [['glutes'], ['hamstrings', 'quads']],
   facepull: [['delts', 'upperBack'], ['traps', 'biceps']],
+  arnold: [['delts'], ['triceps', 'traps']],
+  cablecross: [['chest'], ['delts']],
+  tke: [['quads'], []],
+  wristcurl: [['forearms'], []],
+  revwristcurl: [['forearms'], []],
+  clamshell: [['glutes'], []],
   kbswing: [['glutes', 'hamstrings'], ['lowerBack', 'abs']],
   lyinglegraise: [['abs'], []],
   bentrow: [['lats', 'upperBack'], ['biceps', 'lowerBack', 'forearms']],
@@ -935,7 +1097,15 @@ const polyPath = pts => 'M' + pts.map(p => f1(p[0]) + ',' + f1(p[1])).join('L') 
 
 let FIG_UID = 0;
 function makeFigure(svg, mode, ex) {
-  const proj = projFor(mode), flat = mode === 'front' || mode === 'over', diag = isDiag(mode), uid = 'f' + (++FIG_UID);
+  const proj = projFor(mode), diag = isDiag(mode), uid = 'f' + (++FIG_UID);
+  let flat = mode === 'front' || mode === 'over';
+  /* A rolled (side-lying) body: draw it square-on (like the front camera)
+     in whichever view looks at its chest or back, and in profile in the
+     others. `mir` flips front and back when the profile is mirrored. */
+  const CAM = { side: [0, 0, 1], front: [1, 0, 0], over: [0, -1, 0] }[mode];
+  const rolled = !!(ex && ex.poses && ex.poses[0].roll);
+  if (rolled) flat = !!CAM && Math.abs(fk3(ex.poses[0]).fr.reduce((a, v, i) => a + v * CAM[i], 0)) > 0.7;
+  let mir = 1, cur = null;
   const defs = svgEl(svg, 'defs', {});
   const root = svgEl(svg, 'g', { class: 'body5' });
   const musc = ex && ex.muscles ? ex.muscles : { main: [], help: [] };
@@ -970,7 +1140,7 @@ function makeFigure(svg, mode, ex) {
     nThigh: part(G.nLeg, 'nt', 'near'), nShin: part(G.nLeg, 'ns', 'near'), nFoot: part(G.nLeg, 'nf', 'near'),
     nUarm: part(G.nArm, 'nu', 'near'), nFarm: part(G.nArm, 'na', 'near'), nHand: part(G.nArm, 'nh', 'near'),
     nDelt: part(G.nArm, 'nd', 'near'), fDelt: part(G.fArm, 'fd', side('far')) };
-  const nose = mode === 'side' ? svgEl(G.torso.body, 'path', { class: 'skin near nose' }) : null;
+  const nose = mode === 'side' && !flat ? svgEl(G.torso.body, 'path', { class: 'skin near nose' }) : null;
   const LIGHT = [-0.55, -0.83];
 
   /* Which face of the body the camera sees: side sees both halves; front
@@ -985,7 +1155,7 @@ function makeFigure(svg, mode, ex) {
   /* Limb segment from joint A to joint B (projected), profile pr. */
   function limb(p, A, B, pr, segName, rEnd) {
     const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1e-6;
-    const u = [dx / L, dy / L], nA = [u[1], -u[0]];          // anterior normal (side cam)
+    const u = [dx / L, dy / L], nA = [u[1] * mir, -u[0] * mir];          // anterior normal (side cam)
     const pt = (s, sgn, r) => [A[0] + dx * s + nA[0] * sgn * r, A[1] + dy * s + nA[1] * sgn * r];
     const ant = [], post = [];
     for (const s of pr.at) { ant.push(pt(s, 1, flat ? (lerpProf(pr.at, pr.ant, s) + lerpProf(pr.at, pr.post, s)) / 2 : lerpProf(pr.at, pr.ant, s)));
@@ -1019,7 +1189,7 @@ function makeFigure(svg, mode, ex) {
   }
   function torso(p, hip, sh, jHipN, jHipF) {
     const dx = sh[0] - hip[0], dy = sh[1] - hip[1], L = Math.hypot(dx, dy) || 1e-6;
-    const u = [dx / L, dy / L], nA = [-u[1], u[0]];          // anterior normal for an upward bone
+    const u = [dx / L, dy / L], nA = [-u[1] * mir, u[0] * mir];          // anterior normal for an upward bone
     const at = TORSO.at, A = [], B = [];
     /* Front cams: keep the torso's lateral axis on the hips' screen line so
        a turned or lying body narrows correctly. */
@@ -1029,7 +1199,14 @@ function makeFigure(svg, mode, ex) {
     /* Diagonal camera: the torso is roughly an ellipse in cross-section, so
        its screen width mixes body depth and shoulder width by the yaw. */
     const cY = Math.cos(RAD(DIAG.yaw)), sY = Math.sin(RAD(DIAG.yaw));
-    const wAt = (s, sgn) => flat ? lerpProf(at, TORSO.wide, s)
+    /* Rolled body in the diagonal: the true outline of the chest's ellipse
+       (width along the shoulders, depth along `fr`) seen square to the spine. */
+    let rk = null;
+    if (rolled && diag) { const o = proj(cur.hipM), sc = v => { const q = proj([cur.hipM[0] + v[0], cur.hipM[1] + v[1], cur.hipM[2] + v[2]]); return [q[0] - o[0], q[1] - o[1]]; };
+      const Lw = unit3(cur.shF, cur.shN), PL = sc(Lw), PF = sc(cur.fr);
+      rk = [Math.abs(PL[0] * nA[0] + PL[1] * nA[1]), Math.abs(PF[0] * nA[0] + PF[1] * nA[1])]; }
+    const wAt = (s, sgn) => rk ? Math.hypot(lerpProf(at, TORSO.wide, s) * rk[0], (lerpProf(at, TORSO.ant, s) + lerpProf(at, TORSO.post, s)) / 2 * rk[1])
+      : flat ? lerpProf(at, TORSO.wide, s)
       : diag ? Math.hypot(lerpProf(at, sgn > 0 ? TORSO.ant : TORSO.post, s) * cY, lerpProf(at, TORSO.wide, s) * sY * .92)
       : lerpProf(at, sgn > 0 ? TORSO.ant : TORSO.post, s);
     const pt = (s, sgn, k = 1) => [hip[0] + dx * s + lat[0] * sgn * wAt(s, sgn) * k, hip[1] + dy * s + lat[1] * sgn * wAt(s, sgn) * k];
@@ -1083,7 +1260,12 @@ function makeFigure(svg, mode, ex) {
   const setPose = function (pz) {
     const j = fk3(pz), P2 = q => proj(q);
     face = mode === 'over' && pz.t > 0 ? 'back' : 'front';
+    cur = j;
     const hip = P2(j.hipM), sh = P2(j.shM), hd = P2(j.hd);
+    if (rolled) {
+      if (flat) face = j.fr.reduce((a, v, i) => a + v * CAM[i], 0) > 0 ? 'front' : 'back';
+      else if (!diag) { const f = P2([j.hipM[0] + j.fr[0], j.hipM[1] + j.fr[1], j.hipM[2] + j.fr[2]]);
+        mir = (f[0] - hip[0]) * -(sh[1] - hip[1]) + (f[1] - hip[1]) * (sh[0] - hip[0]) >= 0 ? 1 : -1; } }
     const tor = torso(P5.torso, hip, sh, P2(j.hipN), P2(j.hipF));
     /* neck + head (head a touch taller than wide), nose shows facing */
     const neckBase = [sh[0] + (hd[0] - sh[0]) * .05, sh[1] + (hd[1] - sh[1]) * .05];
@@ -1102,12 +1284,13 @@ function makeFigure(svg, mode, ex) {
     limb(P5.nShin, P2(j.nk), P2(j.na), PROF.shin, 'shin');
     shoe(P5.nFoot, P2(j.na), P2(j.nf));
     limb(P5.fUarm, P2(j.shF), P2(j.fe), PROF.uarm, 'uarm');
-    limb(P5.fFarm, P2(j.fe), P2(j.fh), PROF.farm, 'farm');
+    limb(P5.fFarm, P2(j.fe), P2(j.fwr), PROF.farm, 'farm');
     limb(P5.nUarm, P2(j.shN), P2(j.ne), PROF.uarm, 'uarm');
-    limb(P5.nFarm, P2(j.ne), P2(j.nh), PROF.farm, 'farm');
-    const hand = (p, e, h) => { const r = Math.atan2(h[1] - e[1], h[0] - e[0]);
-      blob(p, [h[0] + Math.cos(r) * 2, h[1] + Math.sin(r) * 2], 3.4, 2.5, r); };
-    hand(P5.fHand, P2(j.fe), P2(j.fh)); hand(P5.nHand, P2(j.ne), P2(j.nh));
+    limb(P5.nFarm, P2(j.ne), P2(j.nwr), PROF.farm, 'farm');
+    /* The hand points from b toward h and starts at w (the forearm end). */
+    const hand = (p, b, h, w) => { const r = Math.atan2(h[1] - b[1], h[0] - b[0]);
+      blob(p, [w[0] + Math.cos(r) * 2, w[1] + Math.sin(r) * 2], 3.4, 2.5, r); };
+    hand(P5.fHand, P2(j.fhb), P2(j.fh), P2(j.fwr)); hand(P5.nHand, P2(j.nhb), P2(j.nh), P2(j.nwr));
     const dRot = Math.atan2(tor.u[1], tor.u[0]);
     blob(P5.nDelt, P2(j.shN), 5.7, 5.2, dRot, deltT); blob(P5.fDelt, P2(j.shF), 5.7, 5.2, dRot, deltT);
     /* Depth order. Side: fixed far → near. Front: toward the viewer (+x)
@@ -1150,6 +1333,7 @@ function frameFor(ex, mode) {
     if (pr.t === 'tread' && mode !== 'over') { add(mode === 'side' ? 48 : 70, FLOOR + 6); add(mode === 'side' ? 143 : 130, 111); }
     if (pr.t === 'pullbar' && mode !== 'over') add(100, pr.y - 4);
     if (pr.t === 'seat' && mode === 'side') { add(pr.x - 16, pr.y); add(pr.x + 16, FLOOR); }
+    if (pr.t === 'post' && mode !== 'over') add(mode === 'side' ? pr.x : 100 + (pr.z || 0), FLOOR);
     if (pr.t === 'curlbench' && mode === 'side') for (const v of pr.pts) { add(v[0], v[1]); add(v[0], FLOOR); }
   }
   if (mode === 'side' || mode === 'front') add(x0, FLOOR + 3);

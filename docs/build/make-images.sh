@@ -7,7 +7,7 @@ page() { python3 $B/assemble.py shots "$1" > "$2"; }
 guide() { python3 $B/assemble.py guide "$1" > "$2"; }
 page library $T/library.html; page views $T/views.html; page gif $T/gif.html
 guide light $T/light.html; guide dark $T/dark.html
-node $B/shoot.js $T/library.html docs/animation-library-v5.png '#root' 1400 1000
+node $B/shoot.js $T/library.html docs/animation-library-v6.png '#root' 1400 1000
 node $B/shoot.js $T/views.html docs/camera-views.png '#root' 1400 900
 MAXH=1190 node $B/shoot.js $T/light.html docs/guide-light-v5.1.png body 1080 1500 reduced
 MAXH=1190 node $B/shoot.js $T/dark.html docs/guide-dark-v5.1.png body 1080 1500 reduced

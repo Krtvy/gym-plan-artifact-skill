@@ -73,6 +73,10 @@ scaling z; that makes forward-reaching limbs splay sideways. Widen the pose.
 | `nl1, nl2, nlA` / `fl1, fl2, flA` | legs, same scheme |
 | `nf, ff` | foot angle (default 90 = flat forward) |
 | `sh` | shoulder shrug (raises the shoulder girdle; the shrug uses 0 → 5) |
+| `nq, fq` | optional palm turn of each hand, degrees: the dumbbell handle (and the wrist's bend) turns about the forearm. 0 = handle across the body (curl, press), 90 = front to back (hammer curl, neutral grip). An Arnold press runs 0 → 90 → 180. A `db` weight's `q` is the default for poses that leave these out (`{ t: 'db', q: 90 }` on hammer curls, lateral raises, lunges, calf raises) |
+| `nw, fw` | optional wrist bend, degrees: + bends the hand the way the elbow bends (up when the forearm points forward), − the other way. The forearm then ends at the wrist (`nwr`) and the weight sits at the grip (`nh`), a hand's length on. Wrist curls run −50 → 35 |
+| `nlB, flB` | optional shin azimuth, when it differs from the thigh's: lets a knee swing out while the foot stays put (clamshell). The foot follows the shin |
+| `roll` | optional whole-body roll about the long axis through the hips, for side-lying work. Write the pose lying face up (`t` ≈ −90), then `roll: 90` lies it on its far side (near side up, back to the side camera); −90 lies it on its near side. The renderer draws a rolled body square-on in the view that faces its chest or back and in profile in the others |
 | `gz` | optional grip half-width: swings both arms sideways about the shoulders (lengths kept) so the hands sit at z = ±gz. Use it for anything gripping one bar or handle while the arms swing (rdl 17 = just outside the thighs, kbswing 2 = hands together), with arm azimuth 0 and signed elevation, so the grip never slides mid-rep |
 
 **Every key pose must carry the same optional fields.** The motion layer
@@ -121,13 +125,23 @@ Static props, drawn behind the figure, each with a per-camera form:
 `bench {x,w,y,z}` (`z` moves the pad across the body: the one-arm row uses
 −11 so the dumbbell hangs clear beside it), `seat {x,y,back}`, `curlbench {pts}`
 (an angled pad drawn along a polyline of top-surface points, for the prone leg
-curl), `tread`, `pullbar {y}`, `mat {x,w}`, `frame {x}`, `dipbar {y}`. In the diagonal camera they are 3D boxes and bars
+curl), `tread`, `pullbar {y}`, `mat {x,w,zc,d}` (`zc`, `d`: centre and half-width across
+the body, default 0 and 18; the clamshell widens it), `frame {x}`, `dipbar {y}`,
+`post {x,y,z}` (one upright from height `y` to the floor, `z` to the side: a band
+anchor or a cable tower). In the diagonal camera they are 3D boxes and bars
 (`propShapes`); bars nearer the camera than the lifter (the near dip bar) are
 lifted above the body. Moving equipment tracks joints: `db`, `db1`, `bar`
 (hand-to-hand; `at:'sh'` puts it across the shoulders, `at:'back'` on the
 upper back in the high-bar position, tilting with the torso, `at:'hip'` across
-the hips; `barAnchor()` is the one place these are computed), `cable {a:[x,y]}`,
-`sled` (the plate lies flat against the soles), `pad`. The side camera shows a bar **end-on: one plate** with the bar
+the hips; `barAnchor()` is the one place these are computed; `plate` sets a
+smaller plate radius, e.g. 3.6 for the light bar of wrist curls), `cable {a:[x,y]}`
+(one cable to the middle of a bar or rope), `cables {a:[x,y,z]}` (one cable from
+each of two pulleys at ±z to each hand: crossovers), `band {from, to}` (an elastic
+band between two points, each a joint name such as `'nk'` or a fixed `[x,y,z]`;
+drawn under the body when it is behind it),
+`sled` (the plate lies flat against the soles), `pad`. `weight` may also be a
+list, for a band plus dumbbells. A `db` is a real dumbbell, a handle with a plate
+at each end, so seen end-on (a curl from the side) it is one disc. The side camera shows a bar **end-on: one plate** with the bar
 end as its hub, because the near plate hides the far one. In the diagonal
 camera plates are ellipses and each weight is drawn inside the arm group of the
 hand that holds it, so it layers like that hand.
