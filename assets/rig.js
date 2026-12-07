@@ -1047,17 +1047,20 @@ const muscleLegend = ex => ex.muscles
    front (anterior) and back (posterior) side, so a calf bulges behind the
    shin and a quad in front of the thigh. */
 const PROF = {
-  uarm:  { at: [0, .22, .55, .85, 1], ant: [5.1, 4.6, 5.1, 4.3, 4.0], post: [5.1, 5.3, 4.9, 4.2, 4.0] },
-  farm:  { at: [0, .25, .6, .9, 1],   ant: [4.0, 4.4, 3.7, 3.0, 2.9], post: [4.0, 4.1, 3.5, 3.0, 2.9] },
-  thigh: { at: [0, .25, .6, .88, 1],  ant: [7.4, 7.9, 7.1, 5.9, 5.4], post: [7.4, 7.6, 6.6, 5.6, 5.3] },
-  shin:  { at: [0, .28, .55, .85, 1], ant: [5.0, 4.6, 4.1, 3.6, 3.6], post: [5.0, 6.0, 4.9, 3.7, 3.6] } };
+  /* v7: leaner than v5 (about 15% slimmer, the back of the thigh kept
+     close to v5 so seated lifts still sit on the seat). */
+  uarm:  { at: [0, .22, .55, .85, 1], ant: [4.4, 3.9, 4.3, 3.6, 3.4], post: [4.4, 4.5, 4.2, 3.6, 3.4] },
+  farm:  { at: [0, .25, .6, .9, 1],   ant: [3.4, 3.8, 3.1, 2.6, 2.5], post: [3.4, 3.5, 3.0, 2.6, 2.5] },
+  thigh: { at: [0, .25, .6, .88, 1],  ant: [6.4, 6.8, 6.1, 5.1, 4.7], post: [7.0, 7.1, 6.2, 5.2, 4.7],
+           flat: [5.2, 6.0, 5.7, 4.9, 4.6] },   // front cameras: slimmer at the hip, so the waist-to-hip line stays straight
+  shin:  { at: [0, .28, .55, .85, 1], ant: [4.4, 4.0, 3.6, 3.1, 3.1], post: [4.4, 5.2, 4.2, 3.2, 3.1] } };
 /* Torso, hip (0) to shoulder (1). Side camera: depth profile, front and back.
    Front cameras: half-width, symmetric (hips, waist, lat flare, shoulders). */
 const TORSO = { at: [0, .14, .36, .58, .78, .92, 1],
-  ant: [6.6, 6.2, 5.8, 6.4, 8.2, 7.8, 6.6], post: [8.9, 8.2, 6.6, 7.2, 8.4, 8.0, 6.6],
+  ant: [6.0, 5.2, 4.7, 5.6, 7.8, 7.4, 6.2], post: [8.7, 8.0, 6.4, 7.0, 8.2, 7.8, 6.4],
   /* front cams: pelvis wider than the tops of the thighs (hips at z ±8.5 plus
      thigh radius 7.4), waist in, lats and chest out, shoulders under the delts */
-  wide: [15.6, 14.6, 11.6, 12.6, 13.8, 14.4, 13.2] };
+  wide: [12.4, 11.2, 10.2, 11.6, 13.8, 14.8, 13.4] };
 /* Where each muscle sits. seg: body part. side: 'ant'/'post' in the side
    camera; faces: which face shows it in front/overhead cameras ('front' or
    'back'). s: stations along the part. lat: torso width band, front cams. */
@@ -1076,8 +1079,9 @@ const REGIONS = {
   biceps: [{ seg: 'uarm', side: 'ant', face: 'front', s: [.25, .85] }],
   triceps: [{ seg: 'uarm', side: 'post', face: 'back', s: [.15, .85] }],
   forearms: [{ seg: 'farm', side: 'both', face: 'both', s: [.04, .7] }],
-  delts: [] };   // drawn as the shoulder cap
+  delts: [{ seg: 'delt', side: 'both', face: 'both', s: [.05, .8] }] };
 
+const DELT = { at: [0, .3, .65, 1], ant: [4.2, 5.0, 4.7, 3.9], post: [4.2, 5.0, 4.7, 3.9] };
 const lerpProf = (at, vals, s) => { s = Math.max(0, Math.min(1, s));
   for (let i = 1; i < at.length; i++) if (s <= at[i]) {
     const t = (s - at[i - 1]) / (at[i] - at[i - 1]); return vals[i - 1] + (vals[i] - vals[i - 1]) * t; }
@@ -1094,6 +1098,61 @@ function smoothPath(pts) {
   return d + 'Z';
 }
 const polyPath = pts => 'M' + pts.map(p => f1(p[0]) + ',' + f1(p[1])).join('L') + 'Z';
+/* Smooth open path (Catmull-Rom), for definition lines. */
+function openPath(pts) {
+  const n = pts.length; let d = `M${f1(pts[0][0])},${f1(pts[0][1])}`;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
+    d += `C${f1(p1[0] + (p2[0] - p0[0]) / 6)},${f1(p1[1] + (p2[1] - p0[1]) / 6)} ` +
+         `${f1(p2[0] - (p3[0] - p1[0]) / 6)},${f1(p2[1] - (p3[1] - p1[1]) / 6)} ${f1(p2[0])},${f1(p2[1])}`;
+  }
+  return d;
+}
+/* Figure v7 detail: muscle definition lines, drawn thin over each part.
+   Limbs: [s, f] points, s along the bone (0 = upper joint), f a fraction of
+   the half-width, + = front of the limb in profile. `side` is used by the
+   side and diagonal cameras, `flat` by the front and overhead ones. */
+const DEF = {
+  /* Few, short, curved lines on the legs: long straight ones read as trouser creases. */
+  thigh: { side: [[[.24, -.05], [.5, .06], [.8, .26]], [[.86, .55], [.94, .8], [1, .55]], [[.34, .55], [.5, .4], [.66, .48]]],
+           flat: [[[.52, .05], [.74, -.22], [.9, -.5]], [[.9, .38], [.99, 0], [.9, -.38]], [[.22, .5], [.42, .62], [.62, .52]]] },
+  shin: { side: [[[.12, -.2], [.3, -.6], [.56, -.3]], [[.18, .5], [.42, .46]]],
+          flat: [[[.12, -.4], [.3, -.62], [.54, -.4]], [[.16, .3], [.42, .14]]] },
+  uarm: { side: [[[.45, 0], [.66, -.06], [.88, .04]]], flat: [[[.45, .1], [.66, 0], [.88, .05]]] },
+  farm: { side: [[[.08, .3], [.45, -.1], [.85, -.1]]], flat: [[[.08, .3], [.45, -.1], [.85, -.1]]] },
+  neck: { side: [[[.05, .55], [.95, -.45]]], flat: [] } };
+/* Torso: [s, k] points, s from hip (0) to shoulder (1), k a fraction of the
+   half-width. pair: drawn on both sides. Profile cameras: k > 0 is the chest
+   side, k < 0 the back. Front cameras: by the face the camera sees. */
+const TDEF = {
+  side: [{ p: [[.64, .2], [.63, .62], [.71, .98]] },                    // lower edge of the chest
+         { p: [[.48, .98], [.47, .74]] }, { p: [[.37, .98], [.36, .74]] }, { p: [[.26, .98], [.25, .76]] },  // abs
+         { p: [[.93, -.35], [.8, -.72], [.64, -.45]] },                 // shoulder blade
+         { p: [[.08, -.55], [.28, -.66], [.46, -.5]] },                 // lower back
+         { p: [[.6, .5], [.56, .4]] }, { p: [[.53, .55], [.49, .44]] },  // serratus
+         { p: [[.44, .55], [.3, .5], [.16, .58]] }],                    // oblique
+  front: [{ p: [[.13, 0], [.62, 0]] },                                  // centre line of the abs
+          { pair: true, p: [[.83, .03], [.67, .3], [.69, .74], [.8, .95]] },   // chest
+          { pair: true, p: [[.45, .05], [.46, .2], [.44, .3]] }, { pair: true, p: [[.34, .05], [.35, .2], [.33, .3]] },  // abs
+          { pair: true, p: [[.22, .34], [.38, .37], [.54, .36]] },       // sides of the abs
+          { pair: true, p: [[.24, .05], [.25, .2], [.23, .28]] },
+          { pair: true, p: [[.2, .62], [.04, .24]] },                    // hip lines
+          { pair: true, p: [[.56, .34], [.42, .38], [.24, .33]] },      // edges of the abs
+          { pair: true, p: [[.63, .8], [.59, .68]] }, { pair: true, p: [[.56, .82], [.52, .7]] }, { pair: true, p: [[.49, .82], [.45, .7]] }],  // serratus
+  back: [{ p: [[.06, 0], [.96, 0]] },                                   // spine
+         { pair: true, p: [[.93, .18], [.82, .56], [.64, .4]] },        // shoulder blades
+         { pair: true, p: [[.3, .5], [.5, .62], [.72, .66]] },          // lats
+         { pair: true, p: [[.02, .04], [-.03, .6]] }] };                // glutes
+/* Torso form shadows (closed shapes, same coordinates as TDEF): under the
+   chest muscles and beside the abs, so the chest reads as muscle, not cloth. */
+const TSH = {
+  side: [{ p: [[.64, .22], [.63, .62], [.71, .98], [.665, .99], [.595, .6], [.605, .22]] },
+         { p: [[.9, -.3], [.8, -.7], [.64, -.45], [.68, -.38], [.79, -.58], [.88, -.28]] }],
+  front: [{ pair: true, p: [[.82, .04], [.665, .3], [.685, .76], [.8, .96], [.755, .93], [.625, .74], [.605, .32], [.77, .06]] }],
+  back: [{ pair: true, p: [[.93, .18], [.82, .56], [.64, .4], [.68, .32], [.8, .46], [.9, .16]] },
+         { p: [[.1, .06], [.5, .08], [.5, -.08], [.1, -.06]] }] };
+/* A worked-muscle patch is fullest mid-belly and narrows toward its ends. */
+const belly = t => .42 + .58 * Math.pow(Math.sin(Math.PI * Math.max(0, Math.min(1, t))), .6);
 
 let FIG_UID = 0;
 function makeFigure(svg, mode, ex) {
@@ -1108,6 +1167,13 @@ function makeFigure(svg, mode, ex) {
   let mir = 1, cur = null;
   const defs = svgEl(svg, 'defs', {});
   const root = svgEl(svg, 'g', { class: 'body5' });
+  /* One outline for the whole body: every part's shape stroked thick in a
+     layer under all of them, so only the outer edge of the figure shows it
+     and the parts read as one body. Where a limb crosses in front of the
+     body, its own soft line (.gap) separates it. */
+  const sil = svgEl(root, 'g', { class: 'sil' });
+  const setDet = (p, d) => { p.det.setAttribute('d', d); p.grv.setAttribute('d', d); };
+  const shape = (p, d) => { p.base.setAttribute('d', d); p.gap.setAttribute('d', d); p.out.setAttribute('d', d); };
   const musc = ex && ex.muscles ? ex.muscles : { main: [], help: [] };
   const tier = m => musc.main.includes(m) ? 'main' : musc.help.includes(m) ? 'help' : null;
   /* One shading gradient per part, re-aimed every frame across its width. */
@@ -1123,9 +1189,11 @@ function makeFigure(svg, mode, ex) {
   /* A body part: gap outline underneath, shaded base, muscle patches. */
   function part(group, id, cls) {
     const g = grad(id, cls);
-    return { g, gap: svgEl(group.under, 'path', { class: 'gap' }),
+    return { g, gap: svgEl(group.under, 'path', { class: 'gap' }), out: svgEl(sil, 'path', { class: 'outl', fill: 'none' }),
       base: svgEl(group.body, 'path', { class: 'skin ' + cls, fill: `url(#${uid + id})` }),
-      mus: svgEl(group.body, 'g', { class: 'musg ' + cls }) };
+      mus: svgEl(group.body, 'g', { class: 'musg ' + cls }),
+      grv: svgEl(group.body, 'path', { class: 'grv ' + cls, fill: 'none', stroke: '#000', 'stroke-opacity': .1, 'stroke-width': 1.6 }),
+      det: svgEl(group.body, 'path', { class: 'det ' + cls, fill: 'none', stroke: '#000', 'stroke-opacity': .3, 'stroke-width': .5 }), cls };
   }
   function group(name) {
     const g = svgEl(root, 'g', { 'data-part': name });
@@ -1134,13 +1202,19 @@ function makeFigure(svg, mode, ex) {
   const side = cls => flat ? 'near' : cls;
   const G = { fLeg: group('fLeg'), fArm: group('fArm'), torso: group('torso'), nLeg: group('nLeg'), nArm: group('nArm') };
   const P5 = {
-    fThigh: part(G.fLeg, 'ft', side('far')), fShin: part(G.fLeg, 'fs', side('far')), fFoot: part(G.fLeg, 'ff', side('far')),
-    fUarm: part(G.fArm, 'fu', side('far')), fFarm: part(G.fArm, 'fa', side('far')), fHand: part(G.fArm, 'fh', side('far')),
+    /* Lower limb parts first, so the thigh and upper arm end over them like
+       a real knee and elbow instead of the lower part capping the joint. */
+    fShin: part(G.fLeg, 'fs', side('far')), fFoot: part(G.fLeg, 'ff', side('far')), fThigh: part(G.fLeg, 'ft', side('far')),
+    fFarm: part(G.fArm, 'fa', side('far')), fHand: part(G.fArm, 'fh', side('far')), fUarm: part(G.fArm, 'fu', side('far')),
     torso: part(G.torso, 'to', 'near'), neck: part(G.torso, 'ne', 'near'), head: part(G.torso, 'hd', 'near'),
-    nThigh: part(G.nLeg, 'nt', 'near'), nShin: part(G.nLeg, 'ns', 'near'), nFoot: part(G.nLeg, 'nf', 'near'),
-    nUarm: part(G.nArm, 'nu', 'near'), nFarm: part(G.nArm, 'na', 'near'), nHand: part(G.nArm, 'nh', 'near'),
+    nShin: part(G.nLeg, 'ns', 'near'), nFoot: part(G.nLeg, 'nf', 'near'), nThigh: part(G.nLeg, 'nt', 'near'),
+    nFarm: part(G.nArm, 'na', 'near'), nHand: part(G.nArm, 'nh', 'near'), nUarm: part(G.nArm, 'nu', 'near'),
     nDelt: part(G.nArm, 'nd', 'near'), fDelt: part(G.fArm, 'fd', side('far')) };
-  const nose = mode === 'side' && !flat ? svgEl(G.torso.body, 'path', { class: 'skin near nose' }) : null;
+  /* Head outline, local units: x toward the face, y up. Profile (with jaw
+     and chin) and front (an egg, narrower at the jaw), blended by how far
+     the face is turned from the camera. */
+  const HEAD_P = [[0, 8.2], [4.2, 7], [6.6, 3.6], [7.1, .4], [7.5, -2.2], [6, -5.2], [3, -7.2], [-.8, -6.2], [-4.6, -4.4], [-6.9, -.8], [-6.6, 3.8], [-3.8, 7.1]];
+  const HEAD_F = [[0, 8.4], [4.6, 7.1], [6.6, 3.8], [6.8, .4], [6.2, -2.8], [4.6, -5.8], [1.8, -7.7], [-1.8, -7.7], [-4.6, -5.8], [-6.2, -2.8], [-6.8, .4], [-4.6, 7.1]];
   const LIGHT = [-0.55, -0.83];
 
   /* Which face of the body the camera sees: side sees both halves; front
@@ -1158,9 +1232,10 @@ function makeFigure(svg, mode, ex) {
     const u = [dx / L, dy / L], nA = [u[1] * mir, -u[0] * mir];          // anterior normal (side cam)
     const pt = (s, sgn, r) => [A[0] + dx * s + nA[0] * sgn * r, A[1] + dy * s + nA[1] * sgn * r];
     const ant = [], post = [];
-    for (const s of pr.at) { ant.push(pt(s, 1, flat ? (lerpProf(pr.at, pr.ant, s) + lerpProf(pr.at, pr.post, s)) / 2 : lerpProf(pr.at, pr.ant, s)));
-      post.push(pt(s, -1, flat ? (lerpProf(pr.at, pr.ant, s) + lerpProf(pr.at, pr.post, s)) / 2 : lerpProf(pr.at, pr.post, s))); }
-    const r0 = pr.ant[0], r1 = rEnd != null ? rEnd : pr.ant[pr.ant.length - 1];
+    const fw = s => pr.flat ? lerpProf(pr.at, pr.flat, s) : (lerpProf(pr.at, pr.ant, s) + lerpProf(pr.at, pr.post, s)) / 2;
+    for (const s of pr.at) { ant.push(pt(s, 1, flat ? fw(s) : lerpProf(pr.at, pr.ant, s)));
+      post.push(pt(s, -1, flat ? fw(s) : lerpProf(pr.at, pr.post, s))); }
+    const r0 = flat && pr.flat ? pr.flat[0] : pr.ant[0], r1 = rEnd != null ? rEnd : pr.ant[pr.ant.length - 1];
     const angN = Math.atan2(nA[1], nA[0]);
     /* Round caps: around B from the front edge to the back edge, then
        around A back to the front, so joints stay round as limbs bend. */
@@ -1168,7 +1243,7 @@ function makeFigure(svg, mode, ex) {
     const startCap = [0.25, 0.5, 0.75].map(f => { const a = angN + Math.PI + Math.PI * f; return [A[0] + Math.cos(a) * r0, A[1] + Math.sin(a) * r0]; });
     const outline = [...ant, ...endCap, ...post.reverse(), ...startCap];
     const d = smoothPath(outline);
-    p.base.setAttribute('d', d); p.gap.setAttribute('d', d);
+    shape(p, d);
     const mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], rMid = lerpProf(pr.at, pr.ant, .4);
     const lit = nA[0] * LIGHT[0] + nA[1] * LIGHT[1] >= 0 ? nA : [-nA[0], -nA[1]];
     aim(p.g, mid, lit, rMid);
@@ -1176,15 +1251,19 @@ function makeFigure(svg, mode, ex) {
     const list = [];
     for (const m of [...musc.main, ...musc.help]) for (const reg of REGIONS[m] || []) {
       if (reg.seg !== segName || !showOn(reg, face)) continue;
-      const [s0, s1] = reg.s, steps = 5, A1 = [], B1 = [];
-      for (let i = 0; i <= steps; i++) { const s = s0 + (s1 - s0) * i / steps;
+      const [s0, s1] = reg.s, steps = 8, A1 = [], B1 = [];
+      for (let i = 0; i <= steps; i++) { const s = s0 + (s1 - s0) * i / steps, b = belly(i / steps);
         const ra = lerpProf(pr.at, pr.ant, s), rp = lerpProf(pr.at, pr.post, s);
-        if (flat || reg.side === 'both') { A1.push(pt(s, 1, (flat ? (ra + rp) / 2 : ra) * .86)); B1.push(pt(s, -1, (flat ? (ra + rp) / 2 : rp) * .86)); }
-        else if (reg.side === 'ant') { A1.push(pt(s, 1, ra * .9)); B1.push(pt(s, 1, ra * .05)); }
-        else { A1.push(pt(s, -1, rp * .9)); B1.push(pt(s, -1, rp * .05)); } }
+        if (flat || reg.side === 'both') { A1.push(pt(s, 1, (flat ? fw(s) : ra) * .86 * b)); B1.push(pt(s, -1, (flat ? fw(s) : rp) * .86 * b)); }
+        else if (reg.side === 'ant') { A1.push(pt(s, 1, ra * .92 * b)); B1.push(pt(s, 1, ra * .05)); }
+        else { A1.push(pt(s, -1, rp * .92 * b)); B1.push(pt(s, -1, rp * .05)); } }
       list.push([[...A1, ...B1.reverse()], tier(m)]);
     }
     paintPatches(p, list);
+    const defs = DEF[segName] ? DEF[segName][flat ? 'flat' : 'side'] : [];
+    const hw = (s, f) => flat ? fw(s) : lerpProf(pr.at, f >= 0 ? pr.ant : pr.post, s);
+    if (segName !== 'delt') { p.det.classList.add('lim'); p.grv.classList.add('lim'); }
+    setDet(p, defs.map(l => openPath(l.map(([s, f]) => pt(s, 1, f * hw(s, f))))).join(''));
     return u;
   }
   function torso(p, hip, sh, jHipN, jHipF) {
@@ -1211,9 +1290,14 @@ function makeFigure(svg, mode, ex) {
       : lerpProf(at, sgn > 0 ? TORSO.ant : TORSO.post, s);
     const pt = (s, sgn, k = 1) => [hip[0] + dx * s + lat[0] * sgn * wAt(s, sgn) * k, hip[1] + dy * s + lat[1] * sgn * wAt(s, sgn) * k];
     for (const s of at) { A.push(pt(s, 1)); B.push(pt(s, -1)); }
-    const outline = [...A, pt(1.03, 1, .55), pt(1.03, -1, .55), ...B.reverse(), pt(-.04, -1, .8), pt(-.04, 1, .8)];
+    /* Top: the trapezius slopes from the shoulders to the neck. Bottom: the
+       pelvis curves in to the groin (front cameras) or under the seat
+       (profile), so there is no straight hem across the hips. */
+    const outline = flat
+      ? [...A, pt(1.04, 1, .7), pt(1.08, 1, .36), pt(1.08, -1, .36), pt(1.04, -1, .7), ...B.reverse(), pt(-.05, -1, .82), pt(-.13, -1, .42), pt(-.17, 1, 0), pt(-.13, 1, .42), pt(-.05, 1, .82)]
+      : [...A, pt(1.03, 1, .55), pt(1.03, -1, .55), ...B.reverse(), pt(-.06, -1, .82), pt(-.14, -1, .3), pt(-.14, 1, .3), pt(-.06, 1, .82)];
     const d = smoothPath(outline);
-    p.base.setAttribute('d', d); p.gap.setAttribute('d', d);
+    shape(p, d);
     const mid = [hip[0] + dx * .55, hip[1] + dy * .55];
     const ln = flat ? lat : nA, lit = ln[0] * LIGHT[0] + ln[1] * LIGHT[1] >= 0 ? ln : [-ln[0], -ln[1]];
     aim(p.g, mid, lit, flat ? 11 : 8);
@@ -1234,6 +1318,17 @@ function makeFigure(svg, mode, ex) {
         list.push([[...P1, ...P2.reverse()], tier(m)]); }
     }
     paintPatches(p, list);
+    if (!p.sh) { p.sh = svgEl(p.base.parentNode, 'path', { class: 'shade', fill: '#000', 'fill-opacity': .12 }); p.base.parentNode.insertBefore(p.sh, p.mus); }
+    const tp = (s, k, sg) => flat ? pt(s, sg, k) : pt(s, k >= 0 ? 1 : -1, Math.abs(k)), sl = [];
+    for (const l of (flat ? TSH[face] : TSH.side)) for (const sg of l.pair ? [1, -1] : [1]) sl.push(smoothPath(l.p.map(([s, k]) => tp(s, k, sg))));
+    p.sh.setAttribute('d', sl.join(''));
+    /* No soft separating line around the torso in the front and diagonal
+       cameras: there the hips must blend into the thighs. */
+    if (flat || diag) p.gap.setAttribute('d', '');
+    const set = flat ? TDEF[face] : TDEF.side, tl = [];
+    for (const l of set) for (const sg of l.pair ? [1, -1] : [1])
+      tl.push(openPath(l.p.map(([s, k]) => flat ? pt(s, sg, k) : pt(s, k >= 0 ? 1 : -1, Math.abs(k)))));
+    setDet(p, tl.join(''));
     return { u, nA };
   }
   function blob(p, C, rx, ry, rot, deltTier) {
@@ -1242,19 +1337,27 @@ function makeFigure(svg, mode, ex) {
       const x = Math.cos(a) * rx, y = Math.sin(a) * ry;
       pts.push([C[0] + x * Math.cos(rot) - y * Math.sin(rot), C[1] + x * Math.sin(rot) + y * Math.cos(rot)]); }
     const d = smoothPath(pts);
-    p.base.setAttribute('d', d); p.gap.setAttribute('d', d);
+    shape(p, d);
     aim(p.g, C, LIGHT, Math.max(rx, ry));
     if (deltTier !== undefined) paintPatches(p, deltTier ? [[pts.map(q => [C[0] + (q[0] - C[0]) * .86, C[1] + (q[1] - C[1]) * .86]), deltTier]] : []);
   }
   function shoe(p, ank, toe) {
     const dx = toe[0] - ank[0], dy = toe[1] - ank[1], L = Math.hypot(dx, dy);
-    if (L < 2.5) { blob(p, [ank[0], ank[1] + 1.5], 3.6, 2.6, 0); return; }   // foot toward camera
+    if (!p.sole) p.sole = svgEl(p.base.parentNode, 'path', { class: 'sole ' + p.cls, fill: '#444', 'fill-opacity': .7 });
+    if (L < 2.5) { blob(p, [ank[0], ank[1] + 1.5], 3.6, 2.6, 0);             // foot toward camera
+      p.sole.setAttribute('d', openPath([[ank[0] - 3.4, ank[1] + 2.4], [ank[0], ank[1] + 4.1], [ank[0] + 3.4, ank[1] + 2.4]]) + 'Z');
+      setDet(p, ''); return; }
     const u = [dx / L, dy / L], n = [u[1], -u[0]];                    // n: top of foot (side cam)
     const up = n[1] < 0 ? n : [-n[0], -n[1]];
     const q = (a, b) => [ank[0] + u[0] * a + up[0] * b, ank[1] + u[1] * a + up[1] * b];
     const pts = [q(-3.2, 1.2), q(-3.4, -1.6), q(-1, -2.6), q(L * .55, -2.5), q(L + 1.6, -1.6), q(L + 2, .2), q(L * .6, 1.6), q(1, 2.6)];
-    const d = smoothPath(pts); p.base.setAttribute('d', d); p.gap.setAttribute('d', d);
+    const d = smoothPath(pts); shape(p, d);
     aim(p.g, ank, up, 3);
+    p.sole.setAttribute('d', smoothPath([q(-3.4, -1.5), q(-1, -2.6), q(L * .55, -2.5), q(L + 1.6, -1.6), q(L + 1.8, -.7),
+      q(L * .55, -1.4), q(-1, -1.5), q(-3.3, -.6)]));
+    const top = a => 2.6 + (1.6 - 2.6) * (a - 1) / (L * .6 - 1);
+    setDet(p, [.22, .4, .58].map(t => { const a = L * t; return openPath([q(a - .5, top(a) - 1.3), q(a + .6, top(a) - .1)]); }).join('')
+      + openPath([q(L * .72, 1.3), q(L + 1.2, .1)]));
   }
   const deltT = tier('delts');
   const setPose = function (pz) {
@@ -1270,13 +1373,17 @@ function makeFigure(svg, mode, ex) {
     /* neck + head (head a touch taller than wide), nose shows facing */
     const neckBase = [sh[0] + (hd[0] - sh[0]) * .05, sh[1] + (hd[1] - sh[1]) * .05];
     limb(P5.neck, neckBase, [sh[0] + (hd[0] - sh[0]) * .55, sh[1] + (hd[1] - sh[1]) * .55],
-      { at: [0, 1], ant: [4.3, 3.6], post: [4.3, 3.6] }, 'neck');
+      { at: [0, 1], ant: [3.8, 3.2], post: [3.8, 3.2] }, 'neck');
     const hRot = Math.atan2(hd[1] - sh[1], hd[0] - sh[0]) + Math.PI / 2;
-    blob(P5.head, hd, flat ? 6.8 : 7.0, 7.9, hRot);
-    if (nose) { const fwd = [Math.cos(hRot), Math.sin(hRot)];  // perpendicular to neck = facing
-      const f = fwd[0] >= 0 ? fwd : fwd;                       // figure faces +x in side view
-      const b = [hd[0] + f[0] * 6.4, hd[1] + f[1] * 6.4];
-      nose.setAttribute('d', polyPath([[b[0] - f[1] * 1.6, b[1] + f[0] * 1.6], [b[0] + f[0] * 2.2 + 0.4, b[1] + f[1] * 2.2 + 1.2], [b[0] + f[1] * 1.4, b[1] - f[0] * 1.4]])); }
+    { const ax = [Math.cos(hRot), Math.sin(hRot)], upv = [ax[1], -ax[0]];      // ax: across the head; upv: toward the crown
+      const fp = P2([j.hd[0] + j.fr[0] * 6, j.hd[1] + j.fr[1] * 6, j.hd[2] + j.fr[2] * 6]);
+      const m = ((fp[0] - hd[0]) * ax[0] + (fp[1] - hd[1]) * ax[1]) / 6, w = Math.min(1, Math.abs(m)), sg = (m < 0 ? -1 : 1) * mir;
+      const L2 = ([x, y]) => [hd[0] + ax[0] * x * sg + upv[0] * y, hd[1] + ax[1] * x * sg + upv[1] * y];
+      const pts = HEAD_P.map((q, i) => L2([HEAD_F[i][0] + (q[0] - HEAD_F[i][0]) * w, HEAD_F[i][1] + (q[1] - HEAD_F[i][1]) * w]));
+      const d = smoothPath(pts); shape(P5.head, d);
+      aim(P5.head.g, hd, LIGHT, 7.5);
+      const ear = w > .45 ? smoothPath([[-1.9, -.4], [-1.1, 1.8], [.2, 1.2], [.1, -1.6], [-1, -2.6]].map(L2)) : '';
+      setDet(P5.head, ear + (w > .45 ? openPath([[4.4, -5.2], [1.2, -4.6], [-1.4, -2.4]].map(L2)) : '')); }
     limb(P5.fThigh, P2(j.hipF), P2(j.fkn), PROF.thigh, 'thigh');
     limb(P5.fShin, P2(j.fkn), P2(j.fan), PROF.shin, 'shin');
     shoe(P5.fFoot, P2(j.fan), P2(j.ff));
@@ -1288,11 +1395,18 @@ function makeFigure(svg, mode, ex) {
     limb(P5.nUarm, P2(j.shN), P2(j.ne), PROF.uarm, 'uarm');
     limb(P5.nFarm, P2(j.ne), P2(j.nwr), PROF.farm, 'farm');
     /* The hand points from b toward h and starts at w (the forearm end). */
-    const hand = (p, b, h, w) => { const r = Math.atan2(h[1] - b[1], h[0] - b[0]);
-      blob(p, [w[0] + Math.cos(r) * 2, w[1] + Math.sin(r) * 2], 3.4, 2.5, r); };
+    const hand = (p, b, h, w) => { const r = Math.atan2(h[1] - b[1], h[0] - b[0]), u = [Math.cos(r), Math.sin(r)], n = [-u[1], u[0]];
+      const q = (a, c) => [w[0] + u[0] * (a + .5) + n[0] * c, w[1] + u[1] * (a + .5) + n[1] * c];
+      const d = smoothPath([q(-.7, -2.4), q(2.4, -2.9), q(4.5, -1.9), q(5, .5), q(3.9, 2.6), q(.9, 2.7), q(-.8, 1.4)]);
+      shape(p, d); aim(p.g, q(2, 0), LIGHT, 3);
+      setDet(p, openPath([q(.3, -2.1), q(2.3, -1.1), q(3.5, -.3)]) +
+        [-1.2, .1, 1.4].map(c => openPath([q(3.5, c - .3), q(4.6, c)])).join('')); };
     hand(P5.fHand, P2(j.fhb), P2(j.fh), P2(j.fwr)); hand(P5.nHand, P2(j.nhb), P2(j.nh), P2(j.nwr));
-    const dRot = Math.atan2(tor.u[1], tor.u[0]);
-    blob(P5.nDelt, P2(j.shN), 5.7, 5.2, dRot, deltT); blob(P5.fDelt, P2(j.shF), 5.7, 5.2, dRot, deltT);
+    /* Deltoid: a cap over the top of the upper arm, from just above the
+       shoulder joint to about 40% down the arm, tapering into it. */
+    const delt = (p, sh, el) => { const dx = el[0] - sh[0], dy = el[1] - sh[1], L = Math.hypot(dx, dy) || 1e-6;
+      limb(p, [sh[0] - dx / L * 2.2, sh[1] - dy / L * 2.2], [sh[0] + dx * .4, sh[1] + dy * .4], DELT, 'delt'); };
+    delt(P5.nDelt, P2(j.shN), P2(j.ne)); delt(P5.fDelt, P2(j.shF), P2(j.fe));
     /* Depth order. Side: fixed far → near. Front: toward the viewer (+x)
        last. Overhead: toward the ceiling (−y) last. */
     if (flat || diag) {

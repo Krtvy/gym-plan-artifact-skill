@@ -20,9 +20,9 @@ folder as `SKILL_DIR`. The scripts need Node 22 or newer.
 
 The hard part is the animations. Do NOT hand-author ad-hoc SVG per exercise — that
 is slow and produces janky stick figures. This skill bundles a 3D forward-kinematics
-rig (`assets/rig.js`): an anatomically proportioned human with a **shaded,
-muscular body** (curved limb profiles with real bulges, waist and hips, neck,
-hands, shoes; each part lit like a 3D form and outlined where parts overlap),
+rig (`assets/rig.js`): a **lean, shredded mannequin** (curved limb profiles
+with real bulges, a V-shaped torso, muscle definition lines, fists, shoes and a
+head with a jaw; each part lit like a 3D form, one dark outline around the whole body),
 the **muscles the exercise works painted on it** (main muscles strong, helpers
 lighter, from the `MUSCLES` table), plus drawn equipment and an animator that
 moves between named pose keyframes. It renders from three cameras: **side**,
