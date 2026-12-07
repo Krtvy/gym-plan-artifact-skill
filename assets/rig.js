@@ -1057,7 +1057,7 @@ const TORSO = { at: [0, .14, .36, .58, .78, .92, 1],
   ant: [6.6, 6.2, 5.8, 6.4, 8.2, 7.8, 6.6], post: [8.9, 8.2, 6.6, 7.2, 8.4, 8.0, 6.6],
   /* front cams: pelvis wider than the tops of the thighs (hips at z ±8.5 plus
      thigh radius 7.4), waist in, lats and chest out, shoulders under the delts */
-  wide: [15.6, 14.6, 11.6, 12.6, 13.8, 14.4, 13.2] };
+  wide: [13.6, 12.9, 11.2, 12.8, 14.6, 15.4, 13.9] };
 /* Where each muscle sits. seg: body part. side: 'ant'/'post' in the side
    camera; faces: which face shows it in front/overhead cameras ('front' or
    'back'). s: stations along the part. lat: torso width band, front cams. */
@@ -1133,6 +1133,14 @@ const TDEF = {
          { pair: true, p: [[.93, .18], [.82, .56], [.64, .4]] },        // shoulder blades
          { pair: true, p: [[.3, .5], [.5, .62], [.72, .66]] },          // lats
          { pair: true, p: [[.02, .04], [-.03, .6]] }] };                // glutes
+/* Torso form shadows (closed shapes, same coordinates as TDEF): under the
+   chest muscles and beside the abs, so the chest reads as muscle, not cloth. */
+const TSH = {
+  side: [{ p: [[.64, .22], [.63, .62], [.71, .98], [.665, .99], [.595, .6], [.605, .22]] },
+         { p: [[.9, -.3], [.8, -.7], [.64, -.45], [.68, -.38], [.79, -.58], [.88, -.28]] }],
+  front: [{ pair: true, p: [[.82, .04], [.665, .3], [.685, .76], [.8, .96], [.755, .93], [.625, .74], [.605, .32], [.77, .06]] }],
+  back: [{ pair: true, p: [[.93, .18], [.82, .56], [.64, .4], [.68, .32], [.8, .46], [.9, .16]] },
+         { p: [[.1, .06], [.5, .08], [.5, -.08], [.1, -.06]] }] };
 /* A worked-muscle patch is fullest mid-belly and narrows toward its ends. */
 const belly = t => .42 + .58 * Math.pow(Math.sin(Math.PI * Math.max(0, Math.min(1, t))), .6);
 
@@ -1268,7 +1276,12 @@ function makeFigure(svg, mode, ex) {
       : lerpProf(at, sgn > 0 ? TORSO.ant : TORSO.post, s);
     const pt = (s, sgn, k = 1) => [hip[0] + dx * s + lat[0] * sgn * wAt(s, sgn) * k, hip[1] + dy * s + lat[1] * sgn * wAt(s, sgn) * k];
     for (const s of at) { A.push(pt(s, 1)); B.push(pt(s, -1)); }
-    const outline = [...A, pt(1.03, 1, .55), pt(1.03, -1, .55), ...B.reverse(), pt(-.04, -1, .8), pt(-.04, 1, .8)];
+    /* Top: the trapezius slopes from the shoulders to the neck. Bottom: the
+       pelvis curves in to the groin (front cameras) or under the seat
+       (profile), so there is no straight hem across the hips. */
+    const outline = flat
+      ? [...A, pt(1.04, 1, .7), pt(1.08, 1, .36), pt(1.08, -1, .36), pt(1.04, -1, .7), ...B.reverse(), pt(-.05, -1, .82), pt(-.13, -1, .42), pt(-.17, 1, 0), pt(-.13, 1, .42), pt(-.05, 1, .82)]
+      : [...A, pt(1.03, 1, .55), pt(1.03, -1, .55), ...B.reverse(), pt(-.06, -1, .82), pt(-.14, -1, .3), pt(-.14, 1, .3), pt(-.06, 1, .82)];
     const d = smoothPath(outline);
     shape(p, d);
     const mid = [hip[0] + dx * .55, hip[1] + dy * .55];
@@ -1291,6 +1304,13 @@ function makeFigure(svg, mode, ex) {
         list.push([[...P1, ...P2.reverse()], tier(m)]); }
     }
     paintPatches(p, list);
+    if (!p.sh) { p.sh = svgEl(p.base.parentNode, 'path', { class: 'shade', fill: '#000', 'fill-opacity': .12 }); p.base.parentNode.insertBefore(p.sh, p.mus); }
+    const tp = (s, k, sg) => flat ? pt(s, sg, k) : pt(s, k >= 0 ? 1 : -1, Math.abs(k)), sl = [];
+    for (const l of (flat ? TSH[face] : TSH.side)) for (const sg of l.pair ? [1, -1] : [1]) sl.push(smoothPath(l.p.map(([s, k]) => tp(s, k, sg))));
+    p.sh.setAttribute('d', sl.join(''));
+    /* No soft separating line around the torso in the front and diagonal
+       cameras: there the hips must blend into the thighs. */
+    if (flat || diag) p.gap.setAttribute('d', '');
     const set = flat ? TDEF[face] : TDEF.side, tl = [];
     for (const l of set) for (const sg of l.pair ? [1, -1] : [1])
       tl.push(openPath(l.p.map(([s, k]) => flat ? pt(s, sg, k) : pt(s, k >= 0 ? 1 : -1, Math.abs(k)))));
