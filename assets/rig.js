@@ -702,12 +702,12 @@ function makeOverlay(svg, ex, mode) {
 /* ---- Pose library. dur = ms for one full cycle. `lying` marks exercises
    performed horizontally, whose front view renders from overhead. `plant`
    forces planted feet (see the motion layer). walk, benchpress and dbbench
-   were re-solved in v4 from measured data (references/tools/solve-poses.js):
+   were re-solved in v4 from measured data (dev/pose-solvers/solve-poses.js):
    gait angles (Perry), bench bottom elbow and touch point (van den Tillaar &
    Ettema; Starting Strength). v5 re-solved rdl and kbswing (planted feet,
-   balance over mid-foot, bar or bell path; references/tools/solve-rdl.js,
+   balance over mid-foot, bar or bell path; dev/pose-solvers/solve-rdl.js,
    solve-kbswing.js). Every other entry was then re-solved from research
-   targets plus balance physics, one solver per family in references/tools/
+   targets plus balance physics, one solver per family in dev/pose-solvers/
    (solve-legs-standing, solve-leg-machines, solve-presses, solve-pulls,
    solve-arms, solve-core, solve-extras); each file lists its sources. ---- */
 const ANIMS = {
@@ -844,7 +844,7 @@ const ANIMS = {
     P({ x: 88, y: 92, t: 75, ht: -10, na1: -55.2, na2: 24.1, naA: -6.3, fa1: 30, fa2: 30, faA: -4, nl1: 5.7, nl2: -21.9, nlA: 8, fl1: 30, fl2: -90, flA: -4, nf: 90, ff: 0 }),
     P({ x: 88, y: 92, t: 75, ht: -10, na1: -90, na2: -0.1, naA: -2.9, fa1: 30, fa2: 30, faA: -4, nl1: 5.7, nl2: -21.9, nlA: 8, fl1: 30, fl2: -90, flA: -4, nf: 90, ff: 0 }) ] },
 
-  /* RDL, solved (references/tools/solve-rdl.js): feet planted, soft knees
+  /* RDL, solved (dev/pose-solvers/solve-rdl.js): feet planted, soft knees
      (5° → 22°), shins near vertical, hips travel back, bar rides down the
      legs over mid-foot to just below the knees. Double overhand grip, hands
      just outside the thighs (gz 17), arms angled slightly back (lats on). */
@@ -901,7 +901,7 @@ const ANIMS = {
     P({ x: 93.9, y: 90.3, t: -1.5, ht: 0, na1: 92, na2: 180, naA: 90, fa1: 92, fa2: 180, faA: -90, nl1: -3, nl2: -5, nlA: 4, fl1: -3, fl2: -5, flA: -4, nf: 90, ff: 90 }) ] },
 
   /* Kettlebell swing (hardstyle, two hands), solved
-     (references/tools/solve-kbswing.js): feet planted, straight arms, both
+     (dev/pose-solvers/solve-kbswing.js): feet planted, straight arms, both
      hands on the handle (gz 2), whole body balanced over mid-foot in every
      key. Hike: hips back, soft knees, vertical shins, forearms on the inner
      thighs. Connect: upright, arms on the body. Float: tall, bell at chest. */

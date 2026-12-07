@@ -4,7 +4,7 @@
    page with the command in SKILL.md step 5 (head.html, rig.js, cue-data.js,
    plan.js, then this file, inside one script tag).
 
-   The plan file defines (see references/fixtures/format-stress-test.js):
+   The plan file defines (see references/example-plan.js):
      const PLAN = { title, eyebrow, intro, foot, defRest: '60-90 s', storeKey: '<name>-progress-v1' };
      const DAYS = [{ id, tab, title, sub, warmup?, sessions?, items: [...] }];
    defRest: '' means the plan gives no default rest: cards without their own

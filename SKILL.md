@@ -77,7 +77,7 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
    drills and warm-up walks get no card — there is nothing to demonstrate and a
    card implies technique that doesn't exist. Keep them visible as a line in the
    day's subtitle instead ("Start with 10 min treadmill warm-up"), so nothing in
-   the user's plan silently disappears. `assets/exercise-library.json` marks
+   the user's plan silently disappears. `assets/library/exercise-library.json` marks
    these with `"no_form": true` — trust that flag, and apply the same judgement
    to anything not in the library.
 
@@ -92,14 +92,14 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
      author a new pose (animation guide) rather than borrow a wrong one.
    - coaching content from `assets/cue-data.js` (`EX` map: 3–4 trainer cues,
      2 common mistakes, breathing, tempo). Adapt wording to the plan's variant.
-   - **Not in `cue-data.js`?** Look it up in `assets/exercise-library.json` —
+   - **Not in `cue-data.js`?** Look it up in `assets/library/exercise-library.json` —
      1,324 exercises with `name`, `target`, `secondary_muscles`, `equipment`,
      English `steps`, and a pre-computed `anim` (the closest `ANIMS` family, a
      starting point only: apply the same-movement test above). Find
      the entry by fuzzy-matching the plan's wording against `name`, e.g.:
 
      ```bash
-     python3 -c "import json; L=json.load(open('$SKILL_DIR/assets/exercise-library.json')); \
+     python3 -c "import json; L=json.load(open('$SKILL_DIR/assets/library/exercise-library.json')); \
        q='lat pulldown'; q=L['aliases'].get(q,q); \
        [print(e['name'],'|',e['anim'],'|',e['target']) for e in L['exercises'] if q in e['name']]"
      ```
@@ -128,7 +128,7 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
 5. **Build the page from `assets/page/`.** The page shell (`head.html`) and
    the app (`app.js`) are tested on desktop, phone widths and a real phone.
    Never rewrite them per plan. Write only a plan file, `plan.js`, using
-   `references/fixtures/format-stress-test.js` as the worked example:
+   `references/example-plan.js` as the worked example:
 
    ```js
    const PLAN = { title, eyebrow, intro, foot, defRest: '60-90 s', storeKey: '<plan-name>-progress-v1' };
@@ -160,20 +160,20 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
    and survive a reload, session ticks for twice-a-day plans, a Clear ticks button per day, a still frame under
    `prefers-reduced-motion`, and off-screen animations paused.
 
-   Assemble by concatenation so nothing is retyped (SKILL_DIR is this
-   skill's directory):
+   Build the page with the bundled script, so nothing is retyped
+   (SKILL_DIR is this skill's directory). It inlines the shell, rig, cues,
+   your plan and the app unchanged, and stops if the script would not parse:
 
    ```bash
-   cat "$SKILL_DIR/assets/page/head.html" <(echo '<script>') "$SKILL_DIR/assets/rig.js" \
-       "$SKILL_DIR/assets/cue-data.js" plan.js "$SKILL_DIR/assets/page/app.js" <(echo '</script>') > guide.html
+   node "$SKILL_DIR/scripts/build-guide.js" plan.js guide.html
    ```
 
 6. **Verify before publishing.** Use the bundled checkers rather than
    writing your own:
 
    ```bash
-   node "$SKILL_DIR/references/tools/motion-check.js" "$SKILL_DIR" plan.js   # every pose, incl. new ones
-   node "$SKILL_DIR/references/tools/check-guide.js" guide.html              # the built page in Chrome
+   node "$SKILL_DIR/scripts/motion-check.js" "$SKILL_DIR" plan.js   # every pose, incl. new ones
+   node "$SKILL_DIR/scripts/check-guide.js" guide.html              # the built page in Chrome
    ```
 
    `motion-check.js` fails on NaN joints, joints through the floor, frame jumps
@@ -200,12 +200,27 @@ prose. Mistakes name the error a beginner actually makes. Tempo uses the
 
 ## Files
 
-- `assets/rig.js` — renderer, props/equipment, animator, `ANIMS` pose library. Inline into the artifact unchanged.
-- `assets/cue-data.js` — `EX` coaching-content map for the same movements. Inline, then extend for plan-specific exercises in `plan.js`.
-- `assets/page/head.html`, `assets/page/app.js` — the tested page shell and app (tabs, cards, camera switch, set ticks, rest timer, supersets and circuits). Inline unchanged; all plan content goes in `plan.js`.
-- `assets/exercise-library.json` — `{aliases, exercises}`; 1,324 exercises with name, target, secondary_muscles, equipment, English `steps`, a pre-computed `anim`, and `no_form`. **Look-up only — never inline it into the page**, it is ~850 KB. Derived from `hasaneyldrm/exercises-dataset` (MIT, `exercise-library.LICENSE.txt`); all media fields were stripped at build time because those GIFs are paid Gym Visual assets. When cues come from it, credit it in the artifact footer: "Exercise reference data from hasaneyldrm/exercises-dataset (MIT)."
-- `assets/build_library.py` — regenerates the library from the upstream repo; edit the `RULES` table here when a name maps to the wrong animation.
-- `references/animation-guide.md` — pose conventions, geometry constants, recipe + worked example for authoring a new exercise, app-code sketch. Read when an exercise is missing from `ANIMS` or a pose needs fixing.
-- `references/plan-formats.md` — data model and rendering for supersets, circuits, drop sets, percentage/RPE loading and AMRAP, plus the ingest checklist for spotting them. Read whenever the plan is not plain straight sets.
-- `references/tools/check-guide.js` — checks any built guide in headless Chrome and prints its card table (step 6). `references/tools/motion-check.js` — checks every pose, a plan's new ones included.
-- `references/fixtures/` — a synthetic plan file covering all of those structures and every rest format, with the expected behaviour written down. Re-render it after any change to `assets/page/`, the renderer or the plan model.
+What goes into every guide (inline unchanged; all plan content goes in `plan.js`):
+
+- `assets/page/head.html`, `assets/page/app.js`: the tested page shell and app (tabs, cards, camera switch, set ticks, rest timer, supersets and circuits).
+- `assets/rig.js`: the body, cameras, equipment, animator and the `ANIMS` pose library.
+- `assets/cue-data.js`: the `EX` coaching text for the same movements. Extend it for plan-specific exercises in `plan.js`.
+
+Look-up data (never inline it into the page):
+
+- `assets/library/exercise-library.json`: `{aliases, exercises}`, 1,324 exercises with name, target, secondary_muscles, equipment, English `steps`, a pre-computed `anim`, and `no_form`. About 850 KB. Derived from `hasaneyldrm/exercises-dataset` (MIT, `exercise-library.LICENSE.txt` beside it); every media field was stripped because those GIFs are paid Gym Visual assets. When cues come from it, credit it in the guide footer: "Exercise reference data from hasaneyldrm/exercises-dataset (MIT)."
+
+Scripts to run (Node 22+, no packages; check-guide.js also needs Google Chrome):
+
+- `scripts/build-guide.js`: builds `guide.html` from `plan.js` (step 5).
+- `scripts/motion-check.js`: checks every pose, a plan's new ones included (step 6).
+- `scripts/check-guide.js`: checks a built guide in headless Chrome and prints its card table (step 6).
+- `scripts/pose-tools/solve-lib.js`: arm IK, centre of mass and grid search helpers for authoring a new pose (see the animation guide).
+
+References to read when needed:
+
+- `references/plan-formats.md`: supersets, circuits, drop sets, percentage and RPE loading, AMRAP, and the ingest checklist. Read whenever the plan is not plain straight sets.
+- `references/animation-guide.md`: pose fields, equipment, the recipe for a new exercise. Read when an exercise is missing from `ANIMS` or a pose needs fixing.
+- `references/example-plan.js`: a worked `plan.js` using every plan feature.
+
+The source repository also holds `tests/` (the page regression fixture), `evals/` (four realistic test plans) and `dev/` (the pose solvers, the library builder and the README image tools). They are for maintaining the skill and are not needed to use it.

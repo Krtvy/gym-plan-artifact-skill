@@ -1,5 +1,5 @@
 /* Batch D: pulls (latpulldown, row, onearmrow).
-   Usage: node references/tools/solve-pulls.js <skill dir>
+   Usage: node dev/pose-solvers/solve-pulls.js <skill dir>
 
    Research and coaching targets (the evidence here is mostly coaching
    consensus; see the batch notes):
@@ -16,7 +16,7 @@
      ~44 cm), other foot on the floor, back nearly flat, working arm hangs
      straight, then rows to the hip: upper arm along the body, elbow close,
      forearm vertical at the top. */
-const L = require('./solve-lib')(process.argv[2] || '.');
+const L = require('../../scripts/pose-tools/solve-lib')(process.argv[2] || '.');
 const { fk3, P, armIK, grid, fmt, D } = L;
 const r1 = v => +v.toFixed(1), out = {}, extra = {}, say = (...a) => console.log(...a);
 const S = Math.sin, C = Math.cos;

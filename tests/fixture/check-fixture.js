@@ -1,6 +1,6 @@
 /* Checks the expected behaviour in README.md on the built fixture page, in
    headless Chrome at a desktop width and two phone widths.
-   node references/fixtures/check-fixture.js /tmp/t.html
+   node tests/fixture/check-fixture.js /tmp/t.html
    Needs Google Chrome and Node 22+ (built-in WebSocket); no packages. */
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const file = path.resolve(process.argv[2] || '/tmp/t.html');

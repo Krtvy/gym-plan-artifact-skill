@@ -179,8 +179,11 @@ breathing depth. Feet are planted automatically when every key pose agrees on
 the ankle; `plant: true` forces it. Only force it on poses whose ankles already
 agree: if the key poses skate the feet, re-solve them instead of planting.
 
-When a pose needs fixing, solve it rather than eyeballing it. The tools in
-`references/tools/` show the pattern (constraints plus measured targets, grid
+When a pose needs fixing, solve it rather than eyeballing it, with the helpers
+in `scripts/pose-tools/solve-lib.js` (below):
+`const L = require('<skill>/scripts/pose-tools/solve-lib')('<skill>')`. The
+research solvers in the source repository's `dev/pose-solvers/` (not needed to
+use the skill) show the pattern (constraints plus measured targets, grid
 search, print `P({...})` lines to paste):
 `solve-poses-step1.js` / `step2.js` (walk, bench), `solve-rdl.js` (ankles
 fixed, soft knees, vertical shins, bar over mid-foot and touching the legs) and
@@ -194,7 +197,7 @@ targets. They share `solve-lib.js`: Winter's segment masses for the centre of
 mass, `armIK` and `planeIK` (two-link arm in one vertical plane), `place`
 (pin a joint to a point), `grid` (exhaustive search) and `smooth` (rewrites
 arm angles so neighbouring keys never spin the long way round).
-Run each as `node references/tools/<tool>.js .`.
+Run each from the repository root as `node dev/pose-solvers/<tool>.js .`.
 
 **Rig limits the solvers work around:** each arm bends in one vertical
 plane, so a forearm pointing forward with the elbow flared back cannot be
@@ -216,11 +219,11 @@ plus balance physics.
 
 ## Verifying
 
-`node references/tools/motion-check.js . [plan.js]` runs every animation
+`node scripts/motion-check.js . [plan.js]` runs every animation
 (with a plan file, its new ones too) through the motion layer and fails on NaN
 joints, floor sinking, frame jumps or skating planted feet.
 
-`node references/tools/check-guide.js guide.html` then opens the built page in
+`node scripts/check-guide.js guide.html` then opens the built page in
 headless Chrome and draws every card in every view, failing on NaN, empty
 drawings, or the body or weights cut off at the frame edge. Do not judge poses
 by raw joint coordinates against a fixed line: the diagonal camera draws nearer

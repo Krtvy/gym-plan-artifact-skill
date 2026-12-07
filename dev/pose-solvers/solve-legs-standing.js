@@ -1,5 +1,5 @@
 /* Batch A: standing leg exercises (squat, backsquat, lunge, calfraise).
-   Usage: node references/tools/solve-legs-standing.js <skill dir>
+   Usage: node dev/pose-solvers/solve-legs-standing.js <skill dir>
 
    Research targets (sources in references/animation-guide.md, "Pose sources"):
    - Squat to parallel: thighs parallel at the bottom, heels down, ankle
@@ -15,7 +15,7 @@
    - Calf raise: rise to ~35° plantarflexion (~70% of the ~50° standing
      maximum), pivoting on the ball of the foot, knees straight, body
      balanced over the forefoot at the top. */
-const L = require('./solve-lib')(process.argv[2] || '.');
+const L = require('../../scripts/pose-tools/solve-lib')(process.argv[2] || '.');
 const { fk3, P, com, armIK, place, grid, fmt, kneeFlex, D, FLOOR } = L;
 const ANK = [90.5, 139.2], MID = ANK[0] + 3;
 const r1 = v => +v.toFixed(1), out = {};

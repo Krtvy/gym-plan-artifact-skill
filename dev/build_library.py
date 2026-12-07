@@ -9,9 +9,12 @@ Adds two derived fields the skill needs:
   no_form - true for cardio/machine-time work with no technique to coach
             (treadmill, bike, stepmill, stretches), which the skill skips
 """
-import json, re, collections
+import json, os, re, collections
 
-SRC, OUT = 'exercises.json', 'exercise-library.json'
+# Run from a checkout of the upstream repo (it reads exercises.json there);
+# writes straight into the skill's assets/library/.
+SRC = 'exercises.json'
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'library', 'exercise-library.json')
 # muscle_group is unreliable upstream (bench press is tagged "triceps"), so it is
 # dropped too; target + secondary_muscles are the trustworthy fields.
 DROP = {'image', 'gif_url', 'media_id', 'instructions', 'created_at', 'attribution',

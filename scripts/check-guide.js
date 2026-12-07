@@ -1,7 +1,7 @@
 /* Checks a built guide (any plan) in headless Chrome. Use it in SKILL.md step 6
    instead of writing your own browser script.
 
-     node references/tools/check-guide.js guide.html [--json]
+     node scripts/check-guide.js guide.html [--json]
 
    PASS/FAIL checks that hold for every plan:
    - assets/page/app.js and assets/rig.js are inlined unchanged
@@ -22,7 +22,7 @@
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const args = process.argv.slice(2), asJson = args.includes('--json');
 const file = path.resolve(args.find(a => !a.startsWith('--')) || 'guide.html');
-const skill = path.resolve(__dirname, '../..');
+const skill = path.resolve(__dirname, '..');
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-guide-'));
 const ch = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir,
