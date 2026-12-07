@@ -136,6 +136,12 @@ sample plan with every format (supersets, circuits, drop sets, percentage loads,
 tests it in headless Chrome at desktop and phone widths. The commands are in
 `references/fixtures/README.md`.
 
+Any finished guide can be checked with `node references/tools/check-guide.js guide.html`, which also
+prints every card with its sets, rests and timers. The `evals/` folder holds four realistic test
+plans (a messy WhatsApp plan, a spreadsheet with lettered supersets, exercises the library lacks,
+and a physio rehab sheet), each with the checks a good guide must pass. They follow the
+`claude plugin eval` layout.
+
 To regenerate the exercise library from upstream:
 
 ```bash

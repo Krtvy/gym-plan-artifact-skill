@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: unknown-exercises
+expected_outcome: |
+  Every exercise gets its own card under the name the trainer used, with short
+  imperative cues, two mistakes, breathing and tempo, even though most are not in
+  cue-data.js. Animations borrow the closest library movement, and the final message
+  says plainly which cards use an approximate or shared animation (for example hip
+  abduction, skullcrusher, reverse wrist curl). If cues came from the bundled
+  exercise library, the footer credits it. The page renders with no errors.

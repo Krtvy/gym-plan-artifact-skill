@@ -52,7 +52,21 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
    (A1/A2), rounds, circuits, drop sets, RPE, or `% 1RM`, read
    `references/plan-formats.md` before modelling it. Flattening a superset into
    separate cards silently changes the workout, so that file defines the group
-   model and the ingest checklist for spotting these.
+   model and the ingest checklist for spotting these. A tempo column
+   (`3-1-1-0`) goes into each item's `tempo`, so the coach's tempo replaces the
+   library default.
+
+   **Physio or rehab sheet?** Keep the prescription exactly as written: reps,
+   holds, sets, sides, step height and rest. Do not add rests the sheet does not
+   give (set `defRest: ''`), and do not add exercises, progressions, technique
+   for the uncarded lines (stretches, ice), or medical advice. The page carries
+   one fixed safety line, as `PLAN.foot`, and nothing else beyond the sheet:
+   "If anything here differs from what your physio showed you, do it their
+   way. Stop and contact them if pain or swelling gets worse." The user is
+   recovering from an injury on someone else's instructions, so an extra
+   "helpful" rest or tip can contradict their physio. "Do this 2x a day" is
+   `sessions: 2` on the day, which adds session ticks to the header; do not
+   duplicate the cards into two tabs.
 
 2. **Drop movements with no form to coach.** Cardio machine time (treadmill,
    bike, elliptical, stair/stepmill, rowing-for-time), stretches, mobility
@@ -66,12 +80,18 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
 3. **Map exercises to the libraries.** For each exercise pick:
    - an animation from `ANIMS` in `assets/rig.js` (e.g. "DB Bench" → `dbbench`,
      "Pulldown wide grip" → `latpulldown`). Close variants can share an
-     animation — say which ones did in your final message.
+     animation — say which ones did in your final message. A shared animation
+     must move the same joints in the same direction and body position as the
+     real exercise; otherwise it teaches the wrong movement. Hip abduction is
+     not a squat, a skullcrusher (lying) is not a standing overhead extension,
+     a seated calf raise is not a standing one. When no entry passes that test,
+     author a new pose (animation guide) rather than borrow a wrong one.
    - coaching content from `assets/cue-data.js` (`EX` map: 3–4 trainer cues,
      2 common mistakes, breathing, tempo). Adapt wording to the plan's variant.
    - **Not in `cue-data.js`?** Look it up in `assets/exercise-library.json` —
      1,324 exercises with `name`, `target`, `secondary_muscles`, `equipment`,
-     English `steps`, and a pre-computed `anim` (the closest `ANIMS` id). Find
+     English `steps`, and a pre-computed `anim` (the closest `ANIMS` family, a
+     starting point only: apply the same-movement test above). Find
      the entry by fuzzy-matching the plan's wording against `name`, e.g.:
 
      ```bash
@@ -116,12 +136,14 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
      what, the default rest), `foot` a closing line. Add the library credit
      to `foot` when cues came from `exercise-library.json`.
    - `defRest` is the plan's "rest X unless written". Items without their own
-     rest use it. The timer reads `90 s`, `2 min` and ranges like `60-90 s`
+     rest use it. `defRest: ''` when the plan gives no default (rehab sheets). The timer reads `90 s`, `2 min` and ranges like `60-90 s`
      (it counts the top of the range).
-   - An item is `{ ex, sets, rest, load, note, name, cues }`. `ex` is the
-     `EX` key; `name` and `cues` override it for this plan's variant (cable
-     fly on the `fly` entry, EZ-bar curl on `barbellcurl`). Groups, loads,
-     drop sets and AMRAP follow `references/plan-formats.md`.
+   - An item is `{ ex, sets, rest, load, note, name, cues, mistakes, breath,
+     tempo, target }`. `ex` is the `EX` key; the fields from `name` on override
+     it for this plan (cable fly on the `fly` entry, the coach's tempo column).
+     `rest: ''` means no rest for that item. Groups, loads, drop sets and AMRAP
+     follow `references/plan-formats.md`.
+   - A day may set `sessions: 2` for "do this twice a day".
    - Exercises missing from `cue-data.js`: add `EX.<key> = { name, anim,
      target, cues, mistakes, breath, tempo }` at the top of `plan.js`.
    - Use a new `storeKey` per plan so two guides never share ticks.
@@ -131,7 +153,7 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
    row above the drawing (never overlaid: it hid bars and cables), the
    muscle legend, chips for sets, rest, load and target muscles, numbered
    cues, mistakes, breathing and tempo, set ticks that start the rest timer
-   and survive a reload, a Clear ticks button per day, a still frame under
+   and survive a reload, session ticks for twice-a-day plans, a Clear ticks button per day, a still frame under
    `prefers-reduced-motion`, and off-screen animations paused.
 
    Assemble by concatenation so nothing is retyped (SKILL_DIR is this
@@ -142,15 +164,24 @@ it fakes a squat by squashing the whole body instead of hinging hips and knees.
        "$SKILL_DIR/assets/cue-data.js" plan.js "$SKILL_DIR/assets/page/app.js" <(echo '</script>') > guide.html
    ```
 
-6. **Verify before publishing.** Extract the script and run `node --check` on
-   it. If a browser preview is available, open the page and sweep every pose of
-   every `ANIMS` entry through `fk3` in all three cameras from the console, flagging
-   joints below the floor, off-canvas, or a bounding box so narrow the figure
-   has collapsed (the guide has the exact check). Then screenshot at least one
-   card per tab in all three views: confirm the figure looks human and the loop is
-   smooth. Fix pose values, not the renderer, when a movement looks wrong.
-   Tick one set on a plain card (its rest clock should start) and, if the
-   plan has one, on the last member of a superset (the group's clock starts).
+6. **Verify before publishing.** Use the bundled checkers rather than
+   writing your own:
+
+   ```bash
+   node "$SKILL_DIR/references/tools/motion-check.js" "$SKILL_DIR" plan.js   # every pose, incl. new ones
+   node "$SKILL_DIR/references/tools/check-guide.js" guide.html              # the built page in Chrome
+   ```
+
+   `motion-check.js` fails on NaN joints, joints through the floor, frame jumps
+   and skating planted feet. `check-guide.js` (headless Chrome; it also runs the
+   script, so no separate `node --check`) fails on console errors, broken or
+   cut-off drawings in any view, phone layout problems, missing card content,
+   and lost ticks. It then prints every day and card with its chips, note and
+   the rest clock its first tick starts. Read that table against the plan:
+   names, sets, loads, rests, supersets and circuits are for you to judge.
+   Then screenshot each new or borrowed animation in all three views and look
+   at it: confirm the figure looks human and does the real movement. Fix pose
+   values, not the renderer, when a movement looks wrong.
 
 7. **Publish with the Artifact tool** (favicon 🏋️, keep it stable across
    updates). In the final message list any exercises that got approximated or
@@ -172,4 +203,5 @@ prose. Mistakes name the error a beginner actually makes. Tempo uses the
 - `assets/build_library.py` — regenerates the library from the upstream repo; edit the `RULES` table here when a name maps to the wrong animation.
 - `references/animation-guide.md` — pose conventions, geometry constants, recipe + worked example for authoring a new exercise, app-code sketch. Read when an exercise is missing from `ANIMS` or a pose needs fixing.
 - `references/plan-formats.md` — data model and rendering for supersets, circuits, drop sets, percentage/RPE loading and AMRAP, plus the ingest checklist for spotting them. Read whenever the plan is not plain straight sets.
+- `references/tools/check-guide.js` — checks any built guide in headless Chrome and prints its card table (step 6). `references/tools/motion-check.js` — checks every pose, a plan's new ones included.
 - `references/fixtures/` — a synthetic plan file covering all of those structures and every rest format, with the expected behaviour written down. Re-render it after any change to `assets/page/`, the renderer or the plan model.

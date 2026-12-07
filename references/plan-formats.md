@@ -89,8 +89,14 @@ When reading a plan, actively look for:
    cluster, AMRAP, EMOM, RPE, 1RM, or a bare `%`.
 3. A rest column that is blank for some rows and filled on the last row of a
    block, which almost always means those rows are a superset.
-4. Tempo columns like `3-1-2-0`, which is eccentric/pause/concentric/pause and
-   should populate the card's tempo field instead of the default.
+4. Tempo columns like `3-1-2-0`, which is eccentric/pause/concentric/pause:
+   put it in the item's `tempo` (for example
+   `tempo: '3-1-2-0: 3 s down · 1 s pause · 2 s up'`), which replaces the
+   library default on that card.
+5. "Do this 2x a day" or "AM and PM": set `sessions: 2` on the day. The header
+   gets session ticks; never duplicate the cards into two tabs.
+6. No rest given (common on physio sheets): `defRest: ''` on the plan, or
+   `rest: ''` on one item. No chip, no clock; do not invent one.
 
 If the structure is ambiguous (for example two exercises share a rest cell but
 carry no letters), ask the user rather than guessing, since flattening a

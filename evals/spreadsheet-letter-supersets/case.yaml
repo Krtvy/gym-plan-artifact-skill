@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: spreadsheet-letter-supersets
+expected_outcome: |
+  Two days (Upper A, Lower A). Rows sharing a letter (A1/A2, B1/B2, D1/D2) become
+  supersets with one rest on the group header, taken from the row where the rest
+  cell is filled. The tempo column fills each card's tempo, and RPE shows as a load
+  chip. Card numbers follow the groups (1.1, 1.2, ...). The page is built from
+  assets/page.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,13 @@
+Day,Order,Exercise,Sets,Reps,Tempo,RPE,Rest
+Upper A,A1,Barbell Bench Press,4,6,3-1-1-0,8,
+Upper A,A2,Seated Cable Row,4,8,2-0-1-1,8,2 min
+Upper A,B1,Incline DB Press,3,10,2-0-1-0,7,
+Upper A,B2,Lat Pulldown,3,10,2-0-1-1,7,90 s
+Upper A,C,Lateral Raise,3,15,,,60 s
+Upper A,D1,Rope Pushdown,3,12,,,
+Upper A,D2,Hammer Curl,3,12,,,60 s
+Lower A,A,Back Squat,4,5,3-1-1-0,8,3 min
+Lower A,B1,Romanian Deadlift,3,8,3-0-1-0,7,
+Lower A,B2,Lying Leg Curl,3,10,2-0-1-1,7,2 min
+Lower A,C,Walking Lunge,3,10/leg,,,90 s
+Lower A,D,Standing Calf Raise,4,12,2-2-1-0,,60 s
