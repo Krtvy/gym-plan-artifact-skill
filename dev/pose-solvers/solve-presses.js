@@ -1,5 +1,5 @@
 /* Batch C: presses and the machine fly (inclinepress, chestpress,
-   shoulderpress, ohp, fly).  Usage: node references/tools/solve-presses.js <skill dir>
+   shoulderpress, ohp, fly).  Usage: node dev/pose-solvers/solve-presses.js <skill dir>
 
    Research targets:
    - Incline dumbbell press: bench at 30° (Rodriguez-Ridao 2020: top upper-
@@ -22,7 +22,7 @@
    Rig limit: each arm bends in one vertical plane, so a forearm that points
    forward with the elbow flared out and back cannot be drawn; the chest
    press is shown with the elbows tucked down by the sides. */
-const L = require('./solve-lib')(process.argv[2] || '.');
+const L = require('../../scripts/pose-tools/solve-lib')(process.argv[2] || '.');
 const { fk3, P, com, armIK, place, grid, fmt, D } = L;
 const r1 = v => +v.toFixed(1), out = {}, say = (...a) => console.log(...a);
 const S = Math.sin, C = Math.cos, ANK = [90.5, 139.2], MID = ANK[0] + 3;

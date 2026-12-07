@@ -1,7 +1,7 @@
 # Regression fixtures
 
-`format-stress-test.js` is a synthetic one-day plan file that exercises every
-structure in `../plan-formats.md`: percentage loading, a superset, a drop-set
+`references/example-plan.js` is a synthetic two-day plan file that exercises every
+structure in `references/plan-formats.md`: percentage loading, a superset, a drop-set
 note, a three-movement circuit with rounds, an AMRAP prescription, a name
 override, a tempo override, a warm-up line, a twice-a-day session day, an item
 with no rest, and the rest formats `3 min`, `2 min`, `90 s`,
@@ -11,16 +11,14 @@ Rebuild it with the real page after any change to `assets/page/` or the plan
 model, then open `/tmp/t.html` in a browser:
 
 ```bash
-cat assets/page/head.html <(echo '<script>') assets/rig.js assets/cue-data.js \
-    references/fixtures/format-stress-test.js assets/page/app.js <(echo '</script>') > /tmp/t.html
-sed -n '/<script>/,/<\/script>/p' /tmp/t.html | sed '1d;$d' > /tmp/t.js && node --check /tmp/t.js
+node scripts/build-guide.js references/example-plan.js /tmp/t.html
 ```
 
 Then run the automatic check, which tests everything below at 1280, 375 and
 430 px wide in headless Chrome (needs Google Chrome and Node 22+):
 
 ```bash
-node references/fixtures/check-fixture.js /tmp/t.html
+node tests/fixture/check-fixture.js /tmp/t.html
 ```
 
 Expected when rendered:

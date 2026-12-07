@@ -1,4 +1,4 @@
-/* Usage: node references/tools/solve-rdl.js <skill dir>   (prints solved key poses for ANIMS) */
+/* Usage: node dev/pose-solvers/solve-rdl.js <skill dir>   (prints solved key poses for ANIMS) */
 /* Solve RDL key poses: ankles fixed, soft knees, hips back, arms hanging,
    bar over mid-foot AND touching the front of the legs. Overhand grip just
    outside the thighs (hand z = ±17). */

@@ -1,5 +1,5 @@
 /* Batch B: leg machines (legpress, legext, legcurl).
-   Usage: node references/tools/solve-leg-machines.js <skill dir>
+   Usage: node dev/pose-solvers/solve-leg-machines.js <skill dir>
 
    Research targets:
    - 45° leg press: back on the pad, hips stay down, feet flat on the plate
@@ -14,7 +14,7 @@
    - Prone leg curl: face down, hips bent about 30° by the angled bench and
      kept down (Maeo 2021: prone machine, hip ~30°, knee 0-90°). Pad on the
      back of the lower leg; ankle neutral; hands on the front handles. */
-const L = require('./solve-lib')(process.argv[2] || '.');
+const L = require('../../scripts/pose-tools/solve-lib')(process.argv[2] || '.');
 const { fk3, P, armIK, grid, fmt, kneeFlex, D } = L;
 const r1 = v => +v.toFixed(1), out = {}, say = (...a) => console.log(...a);
 const S = Math.sin, C = Math.cos;

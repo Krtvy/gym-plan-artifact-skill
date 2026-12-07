@@ -2,7 +2,7 @@
    assemble.py shots <library|views|gif>   or   assemble.py guide <light|dark>"""
 import sys
 kind, arg = sys.argv[1], sys.argv[2]
-B = 'docs/build/'
+B = 'dev/readme-images/'
 rd = lambda f: open(f, encoding='utf-8').read()
 head = rd('assets/page/head.html')
 lib = rd('assets/rig.js') + rd('assets/cue-data.js')

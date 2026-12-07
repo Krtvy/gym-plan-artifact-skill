@@ -52,7 +52,7 @@ the head end, where a spotter would stand.
 ![All 44 animations in the library, seen from the diagonal camera](docs/animation-library-v6.png)
 
 All 44 animations, each one a still from the diagonal camera. The images in this README are drawn by
-the skill's own code: `bash docs/build/make-images.sh` rebuilds every one of them (it needs Google
+the skill's own code: `bash dev/readme-images/make-images.sh` rebuilds every one of them (it needs Google
 Chrome, Node 22 or newer and ffmpeg).
 
 ## Install
@@ -64,6 +64,32 @@ git clone https://github.com/Krtvy/gym-plan-artifact-skill.git ~/.claude/skills/
 ```
 
 That is the whole install. Start a new Claude Code session and the skill is available.
+
+## What is in the folder
+
+```
+SKILL.md              the workflow Claude follows
+assets/               goes into every guide
+  page/                 head.html, app.js: the tested page shell and app
+  rig.js                the body, cameras, equipment and 44 animations
+  cue-data.js           coaching cues for the same movements
+  library/              1,324-exercise text library for look-up (never inlined)
+scripts/              run while building a guide (Node 22+, no packages)
+  build-guide.js        plan.js -> one self-contained guide.html
+  motion-check.js       checks every pose
+  check-guide.js        checks a built guide in headless Chrome
+  pose-tools/           helpers for authoring a new pose
+references/           read when needed
+  plan-formats.md       supersets, circuits, drop sets, loads, AMRAP
+  animation-guide.md    how poses and equipment work
+  example-plan.js       a worked plan file using every feature
+tests/fixture/        page regression check (maintainers)
+evals/                four realistic test plans (maintainers)
+dev/                  pose solvers, library builder, README images, marketplace ZIP builder (maintainers)
+docs/                 the images in this README
+```
+
+Only `SKILL.md`, `assets/`, `scripts/` and `references/` are needed to use the skill.
 
 ## Use it
 
@@ -108,7 +134,7 @@ it look human rather than mechanical:
    targets: joint ranges from studies where they exist (squat depth, lunge step length, leg curl and
    leg extension ranges, bench incline, overhead triceps work), standard coaching positions where
    they do not, and physics everywhere (planted feet, balance over the foot, a hanging body settling
-   under the bar). The solver scripts live in `references/tools/`, one per exercise family.
+   under the bar). The solver scripts live in `dev/pose-solvers/`, one per exercise family.
 6. **Worked muscles and a diagonal camera (v5).** Each exercise colours its main and helper muscles
    on the body. A third camera looks from a diagonal (from the head end for lying exercises), and
    the side view shows a barbell end on, with one plate, the way a real camera sees it.
@@ -123,7 +149,7 @@ negative 150 or the limb spins the long way round).
 ## Adding an exercise
 
 44 movements ship with tuned poses. If a plan names something outside that set, the skill looks it
-up in `assets/exercise-library.json`, which holds 1,324 exercises with target muscles, equipment,
+up in `assets/library/exercise-library.json`, which holds 1,324 exercises with target muscles, equipment,
 instruction steps, a mapping to the closest bundled animation, and a flag marking work that has no
 form worth coaching.
 
@@ -134,18 +160,23 @@ The page itself is fixed and tested: `assets/page/head.html` and `assets/page/ap
 only adds a small plan file. After changing the page, run the regression check, which builds a
 sample plan with every format (supersets, circuits, drop sets, percentage loads, all rest styles) and
 tests it in headless Chrome at desktop and phone widths. The commands are in
-`references/fixtures/README.md`.
+`tests/fixture/README.md`.
 
-Any finished guide can be checked with `node references/tools/check-guide.js guide.html`, which also
+Any finished guide can be checked with `node scripts/check-guide.js guide.html`, which also
 prints every card with its sets, rests and timers. The `evals/` folder holds four realistic test
 plans (a messy WhatsApp plan, a spreadsheet with lettered supersets, exercises the library lacks,
 and a physio rehab sheet), each with the checks a good guide must pass. They follow the
 `claude plugin eval` layout.
 
-To regenerate the exercise library from upstream:
+To build the marketplace ZIP (`dist/gym-plan-artifact-<version>.zip`; listing fields in
+`dev/package/agensi-listing.yaml`), run `python3 dev/package/package.py`. It ships only `SKILL.md`,
+`LICENSE`, `NOTICE.md`, `assets/`, `scripts/` and `references/`, and checks the size and file limits.
+
+To regenerate the exercise library, run the builder inside a checkout of the upstream repo (it
+reads `exercises.json` there and writes `assets/library/exercise-library.json` here):
 
 ```bash
-python3 assets/build_library.py
+cd path/to/exercises-dataset && python3 ~/.claude/skills/gym-plan-artifact/dev/build_library.py
 ```
 
 ## What it deliberately skips
@@ -159,12 +190,12 @@ stay visible as a line in the day heading so nothing from your plan silently dis
 The code, the animation rig and the coaching content in this repository are MIT licensed. See
 `LICENSE`.
 
-`assets/exercise-library.json` is derived from
+`assets/library/exercise-library.json` is derived from
 [hasaneyldrm/exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset), used under MIT.
 Only the text layer is included. Every media field was stripped at build time, deliberately, because
 the animation GIFs in that dataset are copyright Gym Visual and require a separate paid licence.
 The same applies to the BodyIQ and FitnessDB datasets and their mirrors. See `NOTICE.md` for the
-full picture, and `assets/exercise-library.LICENSE.txt` for the upstream licence text.
+full picture, and `assets/library/exercise-library.LICENSE.txt` for the upstream licence text.
 
 If you use the exercise data downstream, credit the upstream dataset. If you want the animations
 those datasets ship with, buy a licence from Gym Visual. The figures in this project exist precisely

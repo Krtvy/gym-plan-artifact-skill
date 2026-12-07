@@ -1,6 +1,6 @@
 /* Batch G: the library poses outside the user's plan (pushup, pullup, dip,
    shrug, hipthrust, facepull, lyinglegraise, bentrow, uprightrow).
-   Usage: node references/tools/solve-extras.js <skill dir>
+   Usage: node dev/pose-solvers/solve-extras.js <skill dir>
 
    Targets (standard technique; physics where it decides the pose):
    - Push-up: hands under the shoulders (slightly wide), one straight line
@@ -27,7 +27,7 @@
      body and bar balanced over mid-foot.
    - Upright row: about shoulder-width grip, lead with the elbows, bar to
      chest height only, elbows no higher than the shoulders. */
-const L = require('./solve-lib')(process.argv[2] || '.');
+const L = require('../../scripts/pose-tools/solve-lib')(process.argv[2] || '.');
 const { fk3, P, com, armIK, planeIK, place, grid, fmt, D, FLOOR } = L;
 const r1 = v => +v.toFixed(1), out = {}, extra = {}, say = (...a) => console.log(...a);
 const S = Math.sin, C = Math.cos, ANK = [90.5, 139.2], MID = ANK[0] + 3;

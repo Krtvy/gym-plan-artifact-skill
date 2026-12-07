@@ -1,4 +1,4 @@
-/* Usage: node references/tools/solve-kbswing.js <skill dir>   (prints solved key poses for ANIMS) */
+/* Usage: node dev/pose-solvers/solve-kbswing.js <skill dir>   (prints solved key poses for ANIMS) */
 /* Solve kettlebell swing key poses (hardstyle two-hand swing): ankles fixed,
    straight arms, both hands on the handle (gz 2), whole-body balance over
    mid-foot. Hike: hips back, soft knees, shins near vertical, forearms on the

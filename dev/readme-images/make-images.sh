@@ -1,8 +1,8 @@
 #!/bin/bash
 # Rebuilds the README images from the current rig. Needs Google Chrome,
-# Node 22+ and ffmpeg. Run from the repo root: bash docs/build/make-images.sh
+# Node 22+ and ffmpeg. Run from the repo root: bash dev/readme-images/make-images.sh
 set -euo pipefail
-B=docs/build; T=$(mktemp -d)
+B=dev/readme-images; T=$(mktemp -d)
 page() { python3 $B/assemble.py shots "$1" > "$2"; }
 guide() { python3 $B/assemble.py guide "$1" > "$2"; }
 page library $T/library.html; page views $T/views.html; page gif $T/gif.html

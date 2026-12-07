@@ -1,5 +1,5 @@
 /* Batch E: arm isolation (curl, barbellcurl, hammercurl, pushdown,
-   overheadext, lateralraise).  Usage: node references/tools/solve-arms.js <skill dir>
+   overheadext, lateralraise).  Usage: node dev/pose-solvers/solve-arms.js <skill dir>
 
    Targets:
    - Curls: elbows at the sides, upper arm still (it may drift ~10° forward
@@ -18,7 +18,7 @@
    - Lateral raise: arm in the scapular plane (30° forward of the side),
      from 16° to 88° (just under shoulder height), soft fixed elbow,
      hands a little below the elbows ("lead with the elbows"). */
-const L = require('./solve-lib')(process.argv[2] || '.');
+const L = require('../../scripts/pose-tools/solve-lib')(process.argv[2] || '.');
 const { fk3, P, com, place, grid, fmt, D } = L;
 const r1 = v => +v.toFixed(1), out = {}, extra = {}, say = (...a) => console.log(...a);
 const ANK = [90.5, 139.2], MID = ANK[0] + 3;

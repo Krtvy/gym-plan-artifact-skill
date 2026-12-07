@@ -1,5 +1,5 @@
 /* Batch F: core (crunch, kneeraise, plank).
-   Usage: node references/tools/solve-core.js <skill dir>
+   Usage: node dev/pose-solvers/solve-core.js <skill dir>
 
    Targets:
    - Crunch: hook lying, knees 90°, feet flat; curl until the shoulder
@@ -14,7 +14,7 @@
    - Forearm plank: elbows under the shoulders, forearms flat and forward,
      one straight line head-hips-heels, toes on the floor, neck neutral.
      Two keys differ only by a small breath. */
-const L = require('./solve-lib')(process.argv[2] || '.');
+const L = require('../../scripts/pose-tools/solve-lib')(process.argv[2] || '.');
 const { fk3, P, com, armIK, grid, fmt, D, FLOOR } = L;
 const r1 = v => +v.toFixed(1), out = {}, say = (...a) => console.log(...a);
 const S = Math.sin, C = Math.cos;

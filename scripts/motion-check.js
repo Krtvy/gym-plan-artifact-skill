@@ -2,7 +2,7 @@
    cycles at 60 fps through makeMotion and flags: NaN joints, joints sinking
    past the floor, single-frame jumps, and feet skating on entries that should
    be planted.
-   Usage: node references/tools/motion-check.js <skill dir> [plan.js]
+   Usage: node scripts/motion-check.js <skill dir> [plan.js]
    With a plan file, poses it adds to ANIMS are checked too (cue-data.js is
    loaded first so the plan's EX additions run). */
 const fs = require('fs'), vm = require('vm');

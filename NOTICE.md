@@ -2,7 +2,7 @@
 
 ## Bundled exercise data
 
-`assets/exercise-library.json` is derived from
+`assets/library/exercise-library.json` is derived from
 [hasaneyldrm/exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset).
 
 That project is dual licensed. Its own NOTICE states:
@@ -11,11 +11,11 @@ That project is dual licensed. Its own NOTICE states:
 > Exercise media (images & GIFs) is (c) Gym visual and redistributed here with permission.
 
 Only the MIT licensed text layer is included here. The upstream MIT licence text is preserved at
-`assets/exercise-library.LICENSE.txt`.
+`assets/library/exercise-library.LICENSE.txt`.
 
 ### What was removed and why
 
-`assets/build_library.py` drops every media field at build time: `image`, `gif_url`, `media_id`,
+`dev/build_library.py` drops every media field at build time: `image`, `gif_url`, `media_id`,
 and `attribution`. This is deliberate. Those animations are copyright Gym Visual and require a
 separate paid licence, so they are not redistributable here.
 
